@@ -425,7 +425,7 @@ function render(){
   let kids;
   if (!Object.values(items).some(i=>i.kind!=="settings")) kids = welcome();
   else kids = ({hoje:viewHoje, habitos:viewHabitos, rotina:viewRotina, tarefas:viewTarefas, projetos:viewProjetos})[ui.tab]();
-  v.replaceChildren(...kids.filter(Boolean));
+  v.replaceChildren(...[ui.project ? null : exampleBanner()].concat(kids).filter(Boolean));
 }
 
 /* ---------- editor (folha inferior) ---------- */
@@ -611,6 +611,21 @@ setInterval(()=>{ if (mode!=="loading" && todayKey()!==lastDay && !document.quer
 $("#fab").addEventListener("click", ()=>openEditor(null, TAB_KIND[ui.tab] === "todo" && ui.tab==="projetos" && !ui.project ? "project" : TAB_KIND[ui.tab]));
 
 /* ---------- exemplos (só quando a pessoa pede) ---------- */
+const isExample = i => i.example === true || i.notes === "Exemplo: edite ou exclua.";
+const exampleItems = () => Object.values(items).filter(i => i.kind !== "settings" && isExample(i));
+function exampleBanner(){
+  const n = exampleItems().length; if (!n) return null;
+  let armed = false;
+  const btn = h("button",{class:"btn danger", onclick:()=>{
+    if (!armed){ armed = true; btn.textContent = "Tocar de novo para apagar"; btn.classList.add("armed"); return; }
+    for (const i of exampleItems()) del(i.id);
+    ui.tab = "hoje"; ui.project = null; saveUI(); render(); $("#main").scrollTop = 0; toast("Exemplos apagados");
+  }}, "Apagar exemplos");
+  return h("div",{class:"empty",style:"color:var(--ink)"},
+    h("strong",null,"Você está vendo exemplos"),
+    h("span",{class:"note"},"São "+n+" itens de demonstração. Apague quando quiser começar com os seus. O que você mesmo criou continua."),
+    h("div",{class:"actions"}, btn));
+}
 function loadExamples(){
   const now = Date.now(), day = 864e5, ex = "Exemplo: edite ou exclua.";
   const hist = (pat) => { const log={}; pat.forEach((v,i)=>{ if (v) log[key(addDays(nowTz(),-(i+1)))] = v; }); return log; };
@@ -628,8 +643,8 @@ function loadExamples(){
     {id:uid(), kind:"todo", title:"Limpar a garagem", notes:ex, due:"", project:proj.id, checklist:[], done:true, doneAt:now-2*day, created:now-6*day},
     {id:uid(), kind:"todo", title:"Marcar dentista", notes:ex, due:key(addDays(nowTz(),-1)), project:"", checklist:[], done:false, created:now-3*day},
   ];
-  for (const it of list) put(it);
-  toast("Exemplos carregados");
+  for (const it of list){ it.example = true; put(it); }
+  toast("Exemplos carregados. Para apagar, use o aviso no topo.");
 }
 
 boot();
