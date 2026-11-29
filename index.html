@@ -93,18 +93,23 @@ section>h2{font:600 13px/1 var(--body);text-transform:uppercase;letter-spacing:.
 .late{color:var(--bad);font-weight:600} .today{color:var(--warn);font-weight:600}
 .summary{display:grid;grid-template-columns:auto 1fr;gap:14px 18px;align-items:center;background:var(--surface);border-radius:var(--r);padding:16px}
 .ring{width:84px;height:84px;position:relative}
-.summary .wk{grid-column:1 / -1}
+.summary .stats{grid-column:1 / -1;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.summary .wk{min-width:0}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring .n{position:absolute;inset:0;display:grid;place-items:center;font:700 22px/1 var(--display);font-variant-numeric:tabular-nums}
-.stats{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;gap:8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;justify-items:center;align-items:start}
+.stat{text-align:center}
+.stats>*{min-width:0}
+
 .stat b{display:block;font:700 22px/1.1 var(--display);font-variant-numeric:tabular-nums}
 .stat>span{display:block;font-size:12px;color:var(--muted)}
-.prazos{text-align:left;border-radius:10px;margin:-4px;padding:4px;color:inherit}
+.prazos{display:grid;grid-template-columns:auto auto;column-gap:16px;justify-items:center;align-content:start;border-radius:10px;margin:-4px;padding:4px;color:inherit}
 .prazos:active{background:var(--surface-2)}
-.prazos b .y{color:var(--warn)} .prazos b .rd{color:var(--bad);margin-left:.25em} .prazos b .zero{color:var(--muted)}
-.prazos .legend{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap}
-.prazos .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
-.prazos .legend i.y{background:var(--warn)} .prazos .legend i.rd{background:var(--bad);margin-left:4px}
+.prazos b.y{color:var(--warn)} .prazos b.rd{color:var(--bad)} .prazos b.zero{color:var(--muted)}
+.prazos .pl{grid-column:1 / -1;display:block;font-size:12px;color:var(--muted)}
+.prazos .lg{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap;margin-top:1px}
+.prazos .lg i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.prazos .lg i.y{background:var(--warn)} .prazos .lg i.rd{background:var(--bad)}
 .agbtn{width:100%;justify-content:space-between}
 .agbtn small{color:var(--muted);font-weight:500}
 .seg.wrap{flex-wrap:wrap}
@@ -465,14 +470,15 @@ function viewHoje(){
     const p = due.length ? due.filter(x=>(x.log||{})[dk]).length/due.length : 0;
     week.append(h("div",{title:Math.round(p*100)+"%"}, h("i",{class:p?"":"zero", style:"height:"+Math.max(3,p*48)+"px"}), h("span",null, i===0?"hoje":WDL[d.getDay()]))); }
   const out = [
-    h("div",{class:"summary"}, ring,
+    h("div",{class:"summary"},
       h("div",{class:"stats"},
         h("div",{class:"stat"}, h("b",null,doneToday+"/"+dueToday.length), h("span",null,"rotina")),
         h("div",{class:"stat"}, h("b",null, h("span",{style:"color:var(--good)"},"+"+hu)," ",h("span",{style:"color:var(--bad)"},"−"+hd)), h("span",null,"hábitos")),
         h("button",{type:"button", class:"stat prazos", "aria-label":"Abrir agenda: "+soon.length+" vencem em até 3 dias, "+urgent.length+" hoje ou atrasados", onclick:openAgenda},
-          h("b",null, h("span",{class:"y"+(soon.length?"":" zero")},String(soon.length)), " ", h("span",{class:"rd"+(urgent.length?"":" zero")},String(urgent.length))),
-          h("span",null,"vencendo"),
-          h("span",{class:"legend"}, h("i",{class:"y"}), "3 dias", h("i",{class:"rd"}), "hoje"))),
+          h("b",{class:"y"+(soon.length?"":" zero")},String(soon.length)), h("b",{class:"rd"+(urgent.length?"":" zero")},String(urgent.length)),
+          h("span",{class:"pl"},"vencendo"),
+          h("span",{class:"lg"}, h("i",{class:"y"}), "3 dias"), h("span",{class:"lg"}, h("i",{class:"rd"}), "hoje"))),
+      ring,
       h("div",{class:"wk"}, h("div",{class:"note"},"Rotina feita nos últimos 7 dias"), week)),
     h("section",null, h("h2",null,"Rotina de hoje"), list(dueToday.map(dailyRow), "Nada agendado para hoje. Crie itens na aba Rotina.")),
     h("section",null, h("h2",null,"Hábitos"), list(habits.map(x=>habitRow(x,true)), "Crie hábitos para contar acertos (+) e deslizes (−).")),
