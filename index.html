@@ -310,7 +310,23 @@ async function boot(){
 
 /* ---------- regras de negócio ---------- */
 const byKind = k => Object.values(items).filter(i => i.kind === k).sort((a,b)=>(a.created||0)-(b.created||0));
-function dueOn(daily, d){ const days = daily.days || [0,1,2,3,4,5,6]; return days.includes(d.getDay()); }
+function isPausedOn(dl, k){ return (dl.pauses||[]).some(p => k >= p.from && (!p.to || k <= p.to)); }
+function pausedNow(dl){ return isPausedOn(dl, todayKey()); }
+function currentPause(dl){ const k = todayKey(); return (dl.pauses||[]).find(p => k >= p.from && (!p.to || k <= p.to)); }
+function backOn(dl){ const p = currentPause(dl); return p && p.to ? key(addDays(parse(p.to),1)) : null; }
+function dueOn(daily, d){ const days = daily.days || [0,1,2,3,4,5,6]; return days.includes(d.getDay()) && !isPausedOn(daily, key(d)); }
+function pauseDaily(dl, returnKey){
+  const k = todayKey();
+  const pauses = (dl.pauses||[]).filter(p => !(p.from >= k)).map(p => (!p.to || p.to >= k) ? Object.assign({}, p, {to:key(addDays(parse(k),-1))}) : p).filter(p => p.from <= p.to);
+  pauses.push({from:k, to: returnKey ? key(addDays(parse(returnKey),-1)) : null});
+  put(Object.assign({}, dl, {pauses}));
+}
+function resumeDaily(dl){
+  const y = key(addDays(nowTz(),-1)), k = todayKey();
+  const pauses = (dl.pauses||[]).map(p => (k >= p.from && (!p.to || k <= p.to)) ? Object.assign({}, p, {to:y}) : p).filter(p => p.to === null || p.from <= p.to);
+  put(Object.assign({}, dl, {pauses}));
+}
+function pauseText(dl){ const b = backOn(dl); return b ? "Pausada · volta "+shortKey(b) : "Pausada · sem data para voltar"; }
 function streak(daily){
   let d = nowTz(); const log = daily.log || {};
   if (!log[key(d)]) d = addDays(d,-1);
@@ -410,6 +426,12 @@ function dailyRow(dl){
     h("div",{class:"txt", onclick:()=>openEditor(dl)}, h("div",{class:"t"},dl.title),
       h("div",{class:"s"}, h("span",null, due?days:"Não é hoje · "+days), st?h("span",{style:"color:var(--accent);font-weight:600"}, st+(st===1?" dia seguido":" dias seguidos")):null, dots)));
 }
+function pausedRow(dl){
+  const days = dl.days && dl.days.length<7 ? dl.days.map(x=>WDL[x]).join(", ") : "Todo dia";
+  return h("div",{class:"item dim"},
+    h("div",{class:"txt", onclick:()=>openEditor(dl)}, h("div",{class:"t"},dl.title), h("div",{class:"s"}, h("span",null,pauseText(dl)), h("span",null,days))),
+    h("button",{type:"button", class:"btn", style:"height:36px;padding:0 12px", onclick:()=>{ resumeDaily(dl); toast("“"+dl.title+"” voltou para a rotina"); }}, "Retomar"));
+}
 function todoRow(td){
   const p = td.project && items[td.project];
   const cl = td.checklist||[]; const nd = cl.filter(c=>c.done).length;
@@ -480,7 +502,7 @@ function viewHoje(){
           h("span",{class:"lg"}, h("i",{class:"y"}), "3 dias"), h("span",{class:"lg"}, h("i",{class:"rd"}), "hoje"))),
       ring,
       h("div",{class:"wk"}, h("div",{class:"note"},"Rotina feita nos últimos 7 dias"), week)),
-    h("section",null, h("h2",null,"Rotina de hoje"), list(dueToday.map(dailyRow), "Nada agendado para hoje. Crie itens na aba Rotina.")),
+    h("section",null, h("h2",null,"Rotina de hoje", dailies.some(pausedNow) ? h("button",{class:"link", onclick:()=>{ ui.tab="rotina"; ui.view=null; saveUI(); render(); const el=document.getElementById("pausadas"); if (el) el.scrollIntoView(); }}, dailies.filter(pausedNow).length+" pausada"+(dailies.filter(pausedNow).length>1?"s":"")+" ›") : null), list(dueToday.map(dailyRow), "Nada agendado para hoje. Crie itens na aba Rotina.")),
     h("section",null, h("h2",null,"Hábitos"), list(habits.map(x=>habitRow(x,true)), "Crie hábitos para contar acertos (+) e deslizes (−).")),
     h("section",null, h("h2",null,"Vence hoje ou atrasado"), list(urgent.map(rowFor), "Nada vencendo hoje."),
       h("button",{type:"button", class:"btn agbtn", style:"margin-top:10px", onclick:openAgenda}, h("span",null,"Agenda completa"), h("small",null, dated.length+" com data ›")))
@@ -516,12 +538,44 @@ function viewHabitos(){
 }
 function viewRotina(){
   const now = nowTz(), all = byKind("daily");
-  const today = all.filter(d=>dueOn(d,now)), other = all.filter(d=>!dueOn(d,now));
+  const active = all.filter(d=>!pausedNow(d)), paused = all.filter(pausedNow);
+  const today = active.filter(d=>dueOn(d,now)), other = active.filter(d=>!dueOn(d,now));
   return [
-    h("section",null, h("h2",null,"Para hoje"), list(today.map(dailyRow), "Nenhum item de rotina para hoje.")),
+    all.length ? h("div",{style:"display:flex;justify-content:flex-end"}, h("button",{class:"link", onclick:openPauseAll}, active.length ? "Pausar rotinas (viagem, férias…)" : "Retomar todas")) : null,
+    h("section",null, h("h2",null,"Para hoje"), list(today.map(dailyRow), paused.length && !active.length ? "Toda a rotina está pausada." : "Nenhum item de rotina para hoje.")),
     other.length ? h("section",null, h("h2",null,"Outros dias"), list(other.map(dailyRow))) : null,
+    paused.length ? h("section",{id:"pausadas"}, h("h2",null,"Pausadas", h("span",{style:"font-weight:500"},String(paused.length))), list(paused.map(pausedRow)),
+      h("p",{class:"note",style:"margin-top:8px"},"Dias pausados não contam como perdidos e não quebram a sequência.")) : null,
     h("p",{class:"note"},"A rotina zera a cada dia. Bolinhas: últimos 14 dias (cheia = feito, contorno vermelho = perdido).")
   ];
+}
+function openPauseAll(){
+  const all = byKind("daily"), active = all.filter(d=>!pausedNow(d)), paused = all.filter(pausedNow);
+  const scrim = h("div",{class:"scrim", onclick:e=>{ if (e.target===scrim) scrim.remove(); }});
+  let back = "";
+  const sel = new Set(active.map(d=>d.id));
+  const sheet = h("div",{class:"sheet", role:"dialog", "aria-modal":"true"});
+  function draw(){
+    sheet.replaceChildren(
+      h("div",{class:"grab"}),
+      h("h3",null,"Pausar rotinas"),
+      h("p",{class:"note",style:"margin:-4px 0 0"},"Para viagens ou fases diferentes. Os dias pausados não contam como perdidos e não quebram a sequência."),
+      active.length ? h("div",{class:"field"}, h("span",{class:"lbl"},"Quais"),
+        h("div",{class:"list"}, active.map(d=>h("label",{class:"item", style:"min-height:48px"},
+          h("input",{type:"checkbox", checked:sel.has(d.id), style:"width:20px;height:20px;accent-color:var(--accent)", onchange:e=>{ e.target.checked ? sel.add(d.id) : sel.delete(d.id); draw(); }}),
+          h("span",{class:"t", style:"flex:1"}, d.title))))) : null,
+      active.length ? h("div",{class:"field"}, h("label",{for:"f-back"},"Voltar em (opcional)"),
+        h("input",{type:"date", id:"f-back", min:key(addDays(nowTz(),1)), value:back, onchange:e=>{ back = e.target.value; }}),
+        h("span",{class:"note"},"Sem data, ficam pausadas até você retomar.")) : null,
+      h("div",{class:"actions"},
+        active.length ? h("button",{type:"button", class:"btn primary grow", disabled:!sel.size, onclick:()=>{
+          if (back && back <= todayKey()){ toast("Escolha uma data depois de hoje."); return; }
+          for (const d of active) if (sel.has(d.id)) pauseDaily(d, back||null);
+          scrim.remove(); toast(sel.size+(sel.size===1?" rotina pausada":" rotinas pausadas")); }}, "Pausar "+sel.size) : null,
+        paused.length ? h("button",{type:"button", class:"btn", onclick:()=>{ for (const d of paused) resumeDaily(d); scrim.remove(); toast("Rotinas retomadas"); }}, "Retomar todas ("+paused.length+")") : null,
+        h("button",{type:"button", class:"btn", onclick:()=>scrim.remove()}, "Cancelar")));
+  }
+  draw(); scrim.append(sheet); document.body.append(scrim);
 }
 function sortTodos(a,b){ if (!!a.due !== !!b.due) return a.due ? -1 : 1; if (a.due !== b.due) return a.due < b.due ? -1 : 1; return (a.created||0)-(b.created||0); }
 function viewTarefas(){
@@ -638,6 +692,18 @@ function openEditor(item, kind){
         h("div",{class:"toggles"},
           h("button",{type:"button", onclick:()=>{d.days=[0,1,2,3,4,5,6];draw();}},"Todo dia"),
           h("button",{type:"button", onclick:()=>{d.days=[1,2,3,4,5];draw();}},"Dias úteis"))));
+      if (!isNew){
+        const live = items[d.id] || d;
+        if (pausedNow(live)) f.push(h("div",{class:"field"}, h("span",{class:"lbl"},"Pausa"), h("span",{class:"note"}, pauseText(live)),
+          h("div",{class:"actions"}, h("button",{type:"button", class:"btn", onclick:()=>{ resumeDaily(live); close(); toast("Rotina retomada"); }}, "Retomar agora"))));
+        else {
+          let back = "";
+          f.push(h("div",{class:"field"}, h("span",{class:"lbl"},"Pausar por um tempo"),
+            h("div",{class:"inline"}, h("input",{type:"date", id:"f-pback", min:key(addDays(nowTz(),1)), style:"flex:1;min-width:150px", onchange:e=>{ back = e.target.value; }}),
+              h("button",{type:"button", class:"btn", onclick:()=>{ if (back && back <= todayKey()){ toast("Escolha uma data depois de hoje."); return; } pauseDaily(live, back||null); close(); toast("Rotina pausada"); }}, "Pausar")),
+            h("span",{class:"note"},"Escolha quando volta, ou deixe em branco para pausar até você retomar.")));
+        }
+      }
     }
     if (d.kind==="todo"){
       f.push(h("div",{class:"field"}, h("label",{for:"f-due"},"Prazo (opcional)"), h("input",{type:"date", id:"f-due", value:d.due||"", onchange:e=>d.due=e.target.value})));
@@ -687,7 +753,7 @@ function openEditor(item, kind){
     if (d.kind==="todo") d.checklist = d.checklist.filter(c=>c.title.trim());
     const clean = {id:d.id, kind:d.kind, title:d.title, notes:d.notes||"", created:d.created||Date.now()};
     if (d.kind==="habit") Object.assign(clean,{up:!!d.up, down:!!d.down, log:d.log||{}});
-    if (d.kind==="daily") Object.assign(clean,{days:d.days, log:d.log||{}});
+    if (d.kind==="daily") Object.assign(clean,{days:d.days, log:d.log||{}, pauses:(items[d.id]&&items[d.id].pauses)||d.pauses||[]});
     if (d.kind==="todo") Object.assign(clean,{due:d.due||"", project:d.project||"", checklist:d.checklist, done:!!d.done, doneAt:d.doneAt||null});
     if (d.kind==="project") Object.assign(clean,{color:d.color});
     if (d.kind==="appt"){ const rep = {type:d.rep.type, n:Math.max(1,parseInt(d.rep.n,10)||1)}; if (rep.type!=="dias") rep.day = d.rep.day || parse(d.due).getDate(); Object.assign(clean,{due:d.due, rep, history:d.history||[]}); }
