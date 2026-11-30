@@ -111,6 +111,43 @@ section>h2{font:600 13px/1 var(--body);text-transform:uppercase;letter-spacing:.
 .prazos .lg i{width:7px;height:7px;border-radius:50%;display:inline-block}
 .prazos .lg i.y{background:var(--soon)} .prazos .lg i.rd{background:var(--bad)}
 .agbtn{width:100%;justify-content:space-between}
+.summary.gm .wk{grid-column:1 / -1}
+.rlegend{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.rlegend div{display:flex;align-items:center;gap:8px}
+.rlegend i{width:10px;height:10px;border-radius:50%;flex:none}
+.rlegend b{font-variant-numeric:tabular-nums;margin-left:auto;font-weight:700}
+.rlegend .ok{color:var(--accent)}
+.streak{grid-column:1 / -1;display:flex;align-items:center;gap:12px;background:var(--surface-2);border-radius:12px;padding:10px 12px;text-align:left;width:100%}
+.streak .num{font:700 26px/1 var(--display);font-variant-numeric:tabular-nums;color:var(--accent)}
+.streak .tx{flex:1;min-width:0;font-size:13px;color:var(--muted);line-height:1.3}
+.streak .tx strong{color:var(--ink);font-size:14px;display:block}
+.streak .go{color:var(--muted);font-size:18px}
+.week i.part{background:color-mix(in srgb,var(--accent) 35%,var(--surface-2))}
+.weekcard{background:var(--surface);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;border:2px solid var(--accent)}
+.weekcard h3{font:700 20px/1.2 var(--display);margin:0}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:12px}
+.wgrid div b{display:block;font:700 22px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.wgrid div span{font-size:12px;color:var(--muted)}
+.medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.medal{background:var(--surface);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.medal .ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink)}
+.medal .ic svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.medal.off{opacity:.5}
+.medal.off .ic{background:var(--surface-2);color:var(--muted)}
+.medal b{font-size:15px}
+.medal span{font-size:12.5px;color:var(--muted)}
+.bigstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:var(--surface);border-radius:var(--r);padding:16px;text-align:center}
+.bigstats b{display:block;font:700 28px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.bigstats span{font-size:12px;color:var(--muted)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;background:var(--surface);border-radius:12px;padding:12px 14px;text-align:left}
+.switch .knob{width:50px;height:30px;border-radius:99px;background:var(--surface-2);position:relative;flex:none;transition:background .2s}
+.switch .knob::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.switch[aria-checked="true"] .knob{background:var(--accent)}
+.switch[aria-checked="true"] .knob::after{left:23px}
+.stepper{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:12px;padding:8px 14px;justify-content:space-between}
+.stepper button{width:40px;height:40px;border-radius:12px;background:var(--surface-2);font:700 22px/1 var(--display)}
+.stepper b{font-variant-numeric:tabular-nums}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:40}
 .agbtn small{color:var(--muted);font-weight:500}
 .seg.wrap{flex-wrap:wrap}
 .seg.wrap button{flex:1 1 28%}
@@ -496,8 +533,28 @@ function viewHoje(){
   for (let i=6;i>=0;i--){ const d = addDays(now,-i), dk = key(d); const due = dailies.filter(x=>dueOn(x,d) && (!x.created || key(toTz(x.created))<=dk));
     const p = due.length ? due.filter(x=>(x.log||{})[dk]).length/due.length : 0;
     week.append(h("div",{title:Math.round(p*100)+"%"}, h("i",{class:p?"":"zero", style:"height:"+Math.max(3,p*48)+"px"}), h("span",null, i===0?"hoje":WDL[d.getDay()]))); }
+  const gm = gameOn(), dr = gm ? dayRings(k) : null, gs = gm ? game() : null;
+  let ringBox = ring, legend = null, streakBtn = null;
+  if (gm){
+    ringBox = h("div",{class:"ring",role:"img","aria-label":"Anéis do dia: rotina "+Math.round(dr.r*100)+"%, hábitos "+Math.round(dr.h*100)+"%, tarefas "+Math.round(dr.t*100)+"%", html:rings3([dr.r, dr.h, dr.t])});
+    const ln = (c, label, val, ok) => h("div",null, h("i",{style:"background:"+c}), h("span",null,label), h("b",{class:ok?"ok":""}, val));
+    legend = h("div",{class:"rlegend"},
+      ln("var(--accent)","Rotina", dr.rTot ? dr.rDone+"/"+dr.rTot : "livre", dr.r>=1),
+      ln("var(--p3)","Hábitos", Math.min(dr.hu, 999)+"/"+habitGoal(), dr.h>=1),
+      ln("var(--p2)","Tarefas", dr.tTot ? dr.tDone+"/"+dr.tTot : "livre", dr.t>=1));
+    const cur = streakNow(gs);
+    streakBtn = h("button",{type:"button", class:"streak", onclick:()=>{ ui.view="conquistas"; render(); $("#main").scrollTop=0; }},
+      h("span",{class:"num"}, String(cur)),
+      h("span",{class:"tx"}, h("strong",null, (cur===1?"dia completo seguido":"dias completos seguidos")+(dr.complete?" · hoje fechado":"")),
+        "Recorde "+Math.max(gs.best||0,cur)+" · "+(gs.bank||0)+((gs.bank||0)===1?" folga":" folgas")+" · "+ACH.filter(a=>gs.ach&&gs.ach[a.id]).length+" conquistas"),
+      h("span",{class:"go"},"›"));
+    week.replaceChildren();
+    for (let i=6;i>=0;i--){ const dd = key(addDays(now,-i)); const st = dayRings(dd, gs); const avg = (st.r+st.h+st.t)/3;
+      week.append(h("div",{title:Math.round(avg*100)+"%"}, h("i",{class:st.complete?"":(avg>0?"part":"zero"), style:"height:"+Math.max(3,avg*48)+"px"}), h("span",null, i===0?"hoje":WDL[addDays(now,-i).getDay()]))); }
+  }
   const out = [
-    h("div",{class:"summary"},
+    weekCard(),
+    h("div",{class:"summary"+(gm?" gm":"")},
       h("div",{class:"stats"},
         h("div",{class:"stat"}, h("b",null,doneToday+"/"+dueToday.length), h("span",null,"rotina")),
         h("div",{class:"stat"}, h("b",null, h("span",{style:"color:var(--good)"},"+"+hu)," ",h("span",{style:"color:var(--bad)"},"−"+hd)), h("span",null,"hábitos")),
@@ -505,8 +562,9 @@ function viewHoje(){
           h("b",{class:"y"+(soon.length?"":" zero")},String(soon.length)), h("b",{class:"rd"+(urgent.length?"":" zero")},String(urgent.length)),
           h("span",{class:"pl"},"vencendo"),
           h("span",{class:"lg"}, h("i",{class:"y"}), "3 dias"), h("span",{class:"lg"}, h("i",{class:"rd"}), "hoje"))),
-      ring,
-      h("div",{class:"wk"}, h("div",{class:"note"},"Rotina feita nos últimos 7 dias"), week)),
+      ringBox, legend,
+      streakBtn,
+      h("div",{class:"wk"}, h("div",{class:"note"}, gm ? "Últimos 7 dias (verde cheio = dia completo)" : "Rotina feita nos últimos 7 dias"), week)),
     h("section",null, h("h2",null,"Rotina de hoje", dailies.some(pausedNow) ? h("button",{class:"link", onclick:()=>{ ui.tab="rotina"; ui.view=null; saveUI(); render(); const el=document.getElementById("pausadas"); if (el) el.scrollIntoView(); }}, dailies.filter(pausedNow).length+" pausada"+(dailies.filter(pausedNow).length>1?"s":"")+" ›") : null), list(dueToday.map(dailyRow), "Nada agendado para hoje. Crie itens na aba Rotina.")),
     h("section",null, h("h2",null,"Hábitos"), list(habits.map(x=>habitRow(x,true)), "Crie hábitos para contar acertos (+) e deslizes (−).")),
     h("section",null, h("h2",null,"Vence hoje ou atrasado"), list(urgent.map(rowFor), "Nada vencendo hoje."),
@@ -516,7 +574,7 @@ function viewHoje(){
   if (!col && ((ds===null && age>=3) || ds>=7)) out.push(h("div",{class:"empty"},
     h("span",null, ds===null ? "Seus dados ficam só neste iPhone e você ainda não fez nenhum backup." : "Seu último backup foi há "+ds+" dias."),
     h("button",{class:"btn", onclick:exportBackup},"Fazer backup agora")));
-  return out;
+  return out.filter(Boolean);
 }
 function openAgenda(){ ui.tab="hoje"; ui.view="agenda"; ui.project=null; render(); $("#main").scrollTop=0; }
 function viewAgenda(){
@@ -642,15 +700,188 @@ const TITLES = {hoje:"Hoje", habitos:"Hábitos", rotina:"Rotina", tarefas:"Taref
 function render(){
   const now = nowTz(); lastDay = key(now);
   const ds = now.toLocaleDateString("pt-BR",{weekday:"long", day:"numeric", month:"long"}); $("#today-date").textContent = ds.charAt(0).toUpperCase()+ds.slice(1);
-  $("#title").textContent = ui.tab==="hoje" && ui.view==="agenda" ? "Agenda" : TITLES[ui.tab];
+  $("#title").textContent = ui.tab==="hoje" && ui.view==="agenda" ? "Agenda" : ui.tab==="hoje" && ui.view==="conquistas" ? "Conquistas" : TITLES[ui.tab];
   renderTabs();
   const v = $("#view");
   if (mode === "loading"){ v.replaceChildren(h("div",{class:"empty"}, h("strong",null,"Carregando seus hábitos…"))); return; }
+  settleGame();
   let kids;
   if (!Object.values(items).some(i=>i.kind!=="settings")) kids = welcome();
+  else if (ui.tab==="hoje" && ui.view==="conquistas") kids = gameOn() ? viewConquistas() : (ui.view=null, viewHoje());
   else if (ui.tab==="hoje" && ui.view==="agenda") kids = viewAgenda();
   else kids = ({hoje:viewHoje, habitos:viewHabitos, rotina:viewRotina, tarefas:viewTarefas, projetos:viewProjetos})[ui.tab]();
   v.replaceChildren(...[ui.project || ui.view ? null : exampleBanner()].concat(kids).filter(Boolean));
+  if (pendingCelebration) setTimeout(celebrate, 350);
+}
+
+/* ---------- gamificação: anéis, sequência, folgas, conquistas, resumo ---------- */
+const gameOn = () => cfg().gamify !== false;
+const habitGoal = () => Math.max(5, cfg().habitGoal || 5);
+function game(){ return items.game || {id:"game", kind:"settings", created:Date.now(), run:0, best:0, bank:0, last:null, frozen:[], days:{}, ach:{}}; }
+function store(it){ items[it.id] = it; queue(it.id, it); }
+function createdKey(i){ return i.created ? key(toTz(i.created)) : "0000-00-00"; }
+function dayRings(k, g){
+  g = g || game();
+  const d = parse(k);
+  const mine = byKind("daily").filter(x => createdKey(x) <= k);
+  const due = mine.filter(x => dueOn(x, d));
+  const rDone = due.filter(x => (x.log||{})[k]).length;
+  let hu = 0; for (const hb of byKind("habit")) hu += habitDay(hb, k).u;
+  const hasHabits = byKind("habit").some(x => createdKey(x) <= k && x.up !== false);
+  let tDone = 0, tTot = 0, t;
+  if (k === todayKey()){
+    const open = datedOpen().filter(x => x.due <= k).length;
+    tDone = byKind("todo").filter(x => x.done && x.doneAt && key(toTz(x.doneAt)) === k).length
+          + byKind("appt").reduce((n,a) => n + (a.history||[]).filter(x => x.done === k).length, 0);
+    tTot = open + tDone; t = tTot ? tDone / tTot : 1;
+  } else { const rec = (g.days||{})[k]; t = rec && typeof rec.t === "number" ? rec.t : 1; }
+  const r = due.length ? rDone / due.length : 1;
+  const hh = hasHabits ? Math.min(1, hu / habitGoal()) : 1;
+  return { r, h: hh, t, rDone, rTot: due.length, hu, tDone, tTot,
+    paused: mine.length > 0 && mine.every(x => isPausedOn(x, k)),
+    complete: r >= 1 && hh >= 1 && t >= 1 };
+}
+function streakNow(g){ g = g || game(); return (g.run||0) + (dayRings(todayKey(), g).complete ? 1 : 0); }
+const totalUps = () => byKind("habit").reduce((n,hb) => n + Object.values(hb.log||{}).reduce((m,e) => m + (e.u||0), 0), 0);
+const apptOnTime = () => byKind("appt").reduce((n,a) => n + (a.history||[]).filter(x => !x.due || x.done <= x.due).length, 0);
+const MEDAL = {
+  star:'<svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  flame:'<svg viewBox="0 0 24 24"><path d="M12 22c4 0 7-2.8 7-6.8 0-3.7-2.6-6-4.2-8.7-.5 2-1.7 3.3-3 3.8.3-3.1-1-5.8-3.3-8.3C8.4 6.1 5 8.9 5 14.6 5 18.9 8 22 12 22z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  cal:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M8.5 14.5l2 2 4-4"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  folder:'<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  shield:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>',
+};
+const best = (g,c) => Math.max(g.best||0, c);
+const ACH = [
+  {id:"dia1", ic:"star", t:"Primeiro dia completo", d:"Fechou os três anéis num dia.", test:(g,c)=>best(g,c)>=1},
+  {id:"seq3", ic:"flame", t:"Pegando ritmo", d:"3 dias completos seguidos.", test:(g,c)=>best(g,c)>=3},
+  {id:"seq7", ic:"flame", t:"Semana perfeita", d:"7 dias completos seguidos.", test:(g,c)=>best(g,c)>=7},
+  {id:"seq30", ic:"flame", t:"Mês inteiro", d:"30 dias completos seguidos.", test:(g,c)=>best(g,c)>=30},
+  {id:"seq100", ic:"flame", t:"Cem dias", d:"100 dias completos seguidos.", test:(g,c)=>best(g,c)>=100},
+  {id:"hab100", ic:"plus", t:"Cem acertos", d:"100 toques no + somando todos os hábitos.", test:()=>totalUps()>=100},
+  {id:"hab1000", ic:"plus", t:"Mil acertos", d:"1.000 toques no + somando todos os hábitos.", test:()=>totalUps()>=1000},
+  {id:"rot30", ic:"cal", t:"Constância", d:"Uma mesma rotina feita 30 vezes.", test:()=>byKind("daily").some(x=>Object.keys(x.log||{}).length>=30)},
+  {id:"rot21", ic:"cal", t:"21 dias seguidos", d:"Sequência de 21 dias numa rotina.", test:()=>byKind("daily").some(x=>streak(x)>=21)},
+  {id:"tar10", ic:"check", t:"Mãos à obra", d:"10 tarefas concluídas.", test:()=>byKind("todo").filter(x=>x.done).length>=10},
+  {id:"tar50", ic:"check", t:"Lista em dia", d:"50 tarefas concluídas.", test:()=>byKind("todo").filter(x=>x.done).length>=50},
+  {id:"comp10", ic:"cal", t:"Compromisso cumprido", d:"10 compromissos feitos até a data.", test:()=>apptOnTime()>=10},
+  {id:"proj1", ic:"folder", t:"Projeto entregue", d:"Concluiu todas as tarefas de um projeto.", test:()=>byKind("project").some(p=>{ const st=projStats(p); return st.n>0 && st.d===st.n; })},
+  {id:"folga", ic:"shield", t:"Rede de segurança", d:"Ganhou a primeira folga (7 dias completos seguidos).", test:g=>(g.bank||0)>0 || (g.frozen||[]).length>0},
+];
+let pendingCelebration = null;
+function settleGame(){
+  if (!gameOn() || mode === "loading") return;
+  if (!Object.values(items).some(i => i.kind !== "settings")) return;
+  const g = JSON.parse(JSON.stringify(game()));
+  g.days = g.days || {}; g.ach = g.ach || {}; g.frozen = g.frozen || [];
+  const today = todayKey(), y = key(addDays(parse(today), -1));
+  const tr = dayRings(today, g).t;
+  if (!g.days[today] || g.days[today].t !== tr) g.days[today] = {t: tr};
+  if (!g.last){
+    const first = Object.values(items).filter(i => i.kind !== "settings").reduce((m,i) => Math.min(m, i.created || Date.now()), Date.now());
+    let start = key(toTz(first)); const lim = key(addDays(parse(today), -60)); if (start < lim) start = lim;
+    g.last = key(addDays(parse(start), -1));
+  }
+  let d = key(addDays(parse(g.last), 1)), guard = 0;
+  while (d <= y && guard++ < 400){
+    const st = dayRings(d, g);
+    if (st.paused) {}
+    else if (st.complete){ g.run = (g.run||0) + 1; if (g.run % 7 === 0) g.bank = Math.min(2, (g.bank||0) + 1); }
+    else if ((g.bank||0) > 0){ g.bank--; g.frozen.push(d); }
+    else g.run = 0;
+    g.last = d; d = key(addDays(parse(d), 1));
+  }
+  const old = key(addDays(parse(today), -120));
+  for (const k of Object.keys(g.days)) if (k < old) delete g.days[k];
+  g.frozen = g.frozen.slice(-60);
+  const cur = streakNow(g);
+  g.best = Math.max(g.best||0, cur);
+  const fresh = [];
+  for (const a of ACH) if (!g.ach[a.id] && a.test(g, cur)){ g.ach[a.id] = today; fresh.push(a); }
+  let party = false;
+  if (dayRings(today, g).complete && g.celebrated !== today){ g.celebrated = today; party = true; }
+  if (JSON.stringify(g) !== JSON.stringify(items.game || null)) store(g);
+  if (party || fresh.length) pendingCelebration = {party, fresh, streak:cur};
+}
+function celebrate(){
+  const c = pendingCelebration; pendingCelebration = null; if (!c) return;
+  if (c.party) confetti();
+  const msgs = [];
+  if (c.party) msgs.push("Dia completo! "+c.streak+(c.streak===1?" dia seguido":" dias seguidos"));
+  for (const a of c.fresh) msgs.push("Conquista: "+a.t);
+  msgs.forEach((m,i) => setTimeout(() => toast(m), i*2800));
+}
+function confetti(){
+  try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch(e){}
+  const cv = h("canvas",{class:"confetti"}); document.body.append(cv);
+  const W = cv.width = innerWidth, H = cv.height = innerHeight, cx = cv.getContext("2d");
+  const cs = getComputedStyle(document.documentElement);
+  const cols = ["--accent","--p2","--p3","--p5","--bad"].map(v => cs.getPropertyValue(v).trim() || "#1E7A58");
+  const P = Array.from({length:110}, () => ({x:W/2+(Math.random()-.5)*W*.3, y:H*.35, vx:(Math.random()-.5)*9, vy:-Math.random()*11-4, s:4+Math.random()*5, c:cols[Math.random()*cols.length|0], r:Math.random()*6}));
+  const t0 = performance.now();
+  (function step(t){
+    const e = t - t0; cx.clearRect(0,0,W,H);
+    for (const p of P){ p.vy += .35; p.x += p.vx; p.y += p.vy; p.r += .2; cx.save(); cx.translate(p.x,p.y); cx.rotate(p.r); cx.globalAlpha = Math.max(0, 1 - e/1800); cx.fillStyle = p.c; cx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6); cx.restore(); }
+    if (e < 1800) requestAnimationFrame(step); else cv.remove();
+  })(t0);
+}
+function rings3(v){
+  const R = [36,26,16], col = ["var(--accent)","var(--p3)","var(--p2)"];
+  let s = '<svg viewBox="0 0 84 84">';
+  R.forEach((r,i) => { const C = 2*Math.PI*r, f = Math.max(0, Math.min(1, v[i]));
+    s += '<circle cx="42" cy="42" r="'+r+'" fill="none" stroke="var(--surface-2)" stroke-width="8"/>';
+    if (f > 0) s += '<circle cx="42" cy="42" r="'+r+'" fill="none" stroke="'+col[i]+'" stroke-width="8" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+(C*(1-f))+'"/>'; });
+  return s + '</svg>';
+}
+function weekRange(){
+  const t = nowTz(), dow = t.getDay();
+  if (dow === 0) return {from:key(addDays(t,-6)), to:key(t)};
+  if (dow === 1) return {from:key(addDays(t,-7)), to:key(addDays(t,-1))};
+  return null;
+}
+function weekCard(){
+  const wr = weekRange(); if (!wr) return null;
+  const g = game(); if (g.weekSeen === wr.from) return null;
+  let rDone = 0, rTot = 0, ups = 0, downs = 0, full = 0, days = 0;
+  for (let d = wr.from; d <= wr.to; d = key(addDays(parse(d),1))){
+    const st = dayRings(d); rDone += st.rDone; rTot += st.rTot; days++;
+    if (st.complete && !st.paused) full++;
+    for (const hb of byKind("habit")){ const e = habitDay(hb, d); ups += e.u; downs += e.d; }
+  }
+  const inRange = k => k >= wr.from && k <= wr.to;
+  const todos = byKind("todo").filter(x => x.done && x.doneAt && inRange(key(toTz(x.doneAt)))).length;
+  const appts = byKind("appt").reduce((n,a) => n + (a.history||[]).filter(x => inRange(x.done)).length, 0);
+  const newAch = ACH.filter(a => g.ach && g.ach[a.id] && inRange(g.ach[a.id]));
+  const cells = [];
+  if (gameOn()) cells.push(h("div",null, h("b",null, full+"/"+days), h("span",null,"dias completos")));
+  cells.push(h("div",null, h("b",null, rTot ? Math.round(100*rDone/rTot)+"%" : "–"), h("span",null,"da rotina feita")));
+  cells.push(h("div",null, h("b",null, h("span",{style:"color:var(--good)"},"+"+ups)," ",h("span",{style:"color:var(--bad)"},"−"+downs)), h("span",null,"hábitos")));
+  cells.push(h("div",null, h("b",null, String(todos)), h("span",null, todos===1?"tarefa concluída":"tarefas concluídas")));
+  cells.push(h("div",null, h("b",null, String(appts)), h("span",null, appts===1?"compromisso cumprido":"compromissos cumpridos")));
+  if (gameOn()) cells.push(h("div",null, h("b",null, String(g.best||0)), h("span",null,"recorde de sequência")));
+  const f = parse(wr.from), t = parse(wr.to);
+  return h("div",{class:"weekcard"},
+    h("div",null, h("div",{class:"note"}, f.getDate()+" "+MES[f.getMonth()]+" a "+t.getDate()+" "+MES[t.getMonth()]), h("h3",null,"Sua semana")),
+    h("div",{class:"wgrid"}, cells),
+    newAch.length ? h("div",{class:"note"}, "Conquistas novas: "+newAch.map(a=>a.t).join(", ")) : null,
+    h("div",{class:"actions"}, h("button",{type:"button", class:"btn", onclick:()=>{ store(Object.assign({}, game(), {weekSeen:wr.from})); render(); }}, "Fechar resumo")));
+}
+function viewConquistas(){
+  const g = game(), cur = streakNow(g);
+  const got = ACH.filter(a => g.ach && g.ach[a.id]);
+  return [
+    h("button",{class:"back", onclick:()=>{ ui.view=null; render(); }},"‹ Hoje"),
+    h("div",{class:"bigstats"},
+      h("div",null, h("b",{style:"color:var(--accent)"}, String(cur)), h("span",null,"dias completos seguidos")),
+      h("div",null, h("b",null, String(Math.max(g.best||0,cur))), h("span",null,"recorde")),
+      h("div",null, h("b",null, String(g.bank||0)), h("span",null, (g.bank||0)===1?"folga guardada":"folgas guardadas"))),
+    h("p",{class:"note"},"Um dia fica completo quando os três anéis fecham: toda a rotina do dia, a meta de "+habitGoal()+" acertos nos hábitos e as tarefas e compromissos que venciam até o dia. A cada 7 dias completos seguidos você ganha uma folga (guarda até 2): se falhar um dia, ela é usada sozinha e a sequência continua. Dias com toda a rotina pausada não contam."),
+    h("section",null, h("h2",null,"Conquistas", h("span",{style:"font-weight:500"}, got.length+" de "+ACH.length)),
+      h("div",{class:"medals"}, ACH.map(a => { const on = g.ach && g.ach[a.id];
+        return h("div",{class:"medal"+(on?"":" off")}, h("div",{class:"ic", html:MEDAL[a.ic]}), h("b",null,a.t), h("span",null,a.d), on ? h("span",{style:"color:var(--accent);font-weight:600"},"Em "+fmtKey(on)) : null); })))
+  ];
 }
 
 /* ---------- editor (folha inferior) ---------- */
@@ -827,7 +1058,7 @@ function openSettings(){
         const data = JSON.parse(rd.result);
         const list = Array.isArray(data.itens) ? data.itens : (data && typeof data==="object" && !data.app ? Object.values(data) : null);
         if (!list) throw 0;
-        const clean = list.filter(i=>i && typeof i.id==="string" && typeof i.kind==="string" && ["habit","daily","todo","project","settings"].includes(i.kind));
+        const clean = list.filter(i=>i && typeof i.id==="string" && typeof i.kind==="string" && ["habit","daily","todo","appt","project","settings"].includes(i.kind));
         if (!clean.length) throw 0;
         pendingImport = clean; draw();
       } catch(err){ toast("Esse arquivo não parece um backup do Ritmo."); }
@@ -854,6 +1085,16 @@ function openSettings(){
             h("div",{class:"actions"},
               h("button",{type:"button",class:"btn danger armed", onclick:()=>{ const keep=new Set(pendingImport.map(i=>i.id)); for (const id of Object.keys(items)) if (!keep.has(id)) del(id); for (const i of pendingImport) put(i); pendingImport=null; scrim.remove(); render(); toast("Backup importado"); }},"Substituir pelos dados do backup"),
               h("button",{type:"button",class:"btn", onclick:()=>{ pendingImport=null; draw(); }},"Cancelar"))) : null)),
+      h("section",null, h("h2",null,"Gamificação"),
+        h("div",{style:"display:flex;flex-direction:column;gap:10px"},
+          h("button",{type:"button", class:"switch", role:"switch", "aria-checked":String(gameOn()), onclick:()=>{ setCfg({gamify:!gameOn()}); draw(); toast(gameOn()?"Gamificação ligada":"Gamificação desligada"); }},
+            h("span",null, h("strong",{style:"display:block"},"Anéis, sequência e conquistas"), h("span",{class:"note"}, gameOn() ? "Ligada" : "Desligada: o app volta ao modo simples")),
+            h("span",{class:"knob"})),
+          gameOn() ? h("div",null, h("div",{class:"note",style:"margin-bottom:6px"},"Meta diária de hábitos (acertos no +)"),
+            h("div",{class:"stepper"},
+              h("button",{type:"button","aria-label":"Diminuir meta", onclick:()=>{ setCfg({habitGoal:Math.max(5, habitGoal()-5)}); draw(); }},"−"),
+              h("b",null, habitGoal()+" acertos por dia"),
+              h("button",{type:"button","aria-label":"Aumentar meta", onclick:()=>{ setCfg({habitGoal:Math.min(200, habitGoal()+5)}); draw(); }},"+"))) : null)),
       h("section",null, h("h2",null,"Fuso horário"),
         h("p",{class:"note",style:"margin:0 0 10px"},"A rotina zera à meia-noite deste fuso, e é por ele que o app sabe o que é “hoje”."),
         h("div",{class:"tzlist"}, ZONES.map(([z,label])=>h("button",{type:"button", class:z===cur?"on":"", onclick:()=>{
@@ -878,6 +1119,7 @@ function exampleBanner(){
   const btn = h("button",{class:"btn danger", onclick:()=>{
     if (!armed){ armed = true; btn.textContent = "Tocar de novo para apagar"; btn.classList.add("armed"); return; }
     for (const i of exampleItems()) del(i.id);
+    if (!Object.values(items).some(i => i.kind !== "settings") && items.game) del("game");
     ui.tab = "hoje"; ui.project = null; saveUI(); render(); $("#main").scrollTop = 0; toast("Exemplos apagados");
   }}, "Apagar exemplos");
   return h("div",{class:"empty",style:"color:var(--ink)"},
