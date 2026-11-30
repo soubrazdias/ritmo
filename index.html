@@ -371,6 +371,7 @@ const projColor = p => "var(--"+(p && p.color || "p6")+")";
 
 /* ---------- ações ---------- */
 let lastTap = null;
+const expanded = new Set();
 function tapHabit(hb, dir){
   const k = todayKey(); const log = Object.assign({}, hb.log||{}); const e = Object.assign({u:0,d:0}, log[k]||{});
   e[dir]++; log[k] = e; lastTap = {id:hb.id, dir, t:Date.now()};
@@ -440,9 +441,13 @@ function todoRow(td){
     h("div",{class:"txt", onclick:()=>openEditor(td)}, h("div",{class:"t"},td.title),
       h("div",{class:"s"}, td.done?null:dueLabel(td.due), cl.length?h("span",null,"✓ "+nd+"/"+cl.length):null,
         p && ui.tab!=="projetos" ? h("span",{class:"chip"}, h("span",{class:"sw",style:"background:"+projColor(p)}), p.title) : null)));
-  if (!td.done && cl.length && cl.length<=6){
+  if (!td.done && cl.length){
+    const LIM = 6, open = expanded.has(td.id);
+    const shown = open || cl.length <= LIM ? cl : cl.filter(c=>!c.done).concat(cl.filter(c=>c.done)).slice(0, LIM);
     const box = h("div",{class:"subitems"});
-    for (const c of cl) box.append(h("label",null, h("input",{type:"checkbox", checked:c.done, onchange:()=>toggleSub(td,c.id)}), c.title));
+    for (const c of shown) box.append(h("label",null, h("input",{type:"checkbox", checked:c.done, onchange:()=>toggleSub(td,c.id)}), c.title));
+    if (cl.length > LIM) box.append(h("button",{type:"button", class:"link", style:"align-self:flex-start;padding:4px 0", onclick:()=>{ open ? expanded.delete(td.id) : expanded.add(td.id); render(); }},
+      open ? "Mostrar menos" : "Mostrar todas as "+cl.length+" subtarefas"));
     return h("div",{class:"grp"},row,box);
   }
   return row;
