@@ -628,7 +628,7 @@ function openPauseAll(){
           h("input",{type:"checkbox", checked:sel.has(d.id), style:"width:20px;height:20px;accent-color:var(--accent)", onchange:e=>{ e.target.checked ? sel.add(d.id) : sel.delete(d.id); draw(); }}),
           h("span",{class:"t", style:"flex:1"}, d.title))))) : null,
       active.length ? h("div",{class:"field"}, h("label",{for:"f-back"},"Voltar em (opcional)"),
-        h("input",{type:"date", id:"f-back", min:key(addDays(nowTz(),1)), value:back, onchange:e=>{ back = e.target.value; }}),
+        h("div",{class:"inline"}, h("input",{type:"date", id:"f-back", min:key(addDays(nowTz(),1)), value:back, style:"flex:1;min-width:150px", onchange:e=>{ back = e.target.value; }}), h("button",{type:"button", class:"btn", onclick:e=>{ const i=document.getElementById("f-back"); i.value=""; back=""; }},"Limpar")),
         h("span",{class:"note"},"Sem data, ficam pausadas até você retomar.")) : null,
       h("div",{class:"actions"},
         active.length ? h("button",{type:"button", class:"btn primary grow", disabled:!sel.size, onclick:()=>{
@@ -935,14 +935,16 @@ function openEditor(item, kind){
         else {
           let back = "";
           f.push(h("div",{class:"field"}, h("span",{class:"lbl"},"Pausar por um tempo"),
-            h("div",{class:"inline"}, h("input",{type:"date", id:"f-pback", min:key(addDays(nowTz(),1)), style:"flex:1;min-width:150px", onchange:e=>{ back = e.target.value; }}),
+            h("div",{class:"inline"}, h("input",{type:"date", id:"f-pback", min:key(addDays(nowTz(),1)), style:"flex:1;min-width:150px", onchange:e=>{ back = e.target.value; }}), h("button",{type:"button", class:"btn", onclick:()=>{ document.getElementById("f-pback").value=""; back=""; }},"Limpar"),
               h("button",{type:"button", class:"btn", onclick:()=>{ if (back && back <= todayKey()){ toast("Escolha uma data depois de hoje."); return; } pauseDaily(live, back||null); close(); toast("Rotina pausada"); }}, "Pausar")),
             h("span",{class:"note"},"Escolha quando volta, ou deixe em branco para pausar até você retomar.")));
         }
       }
     }
     if (d.kind==="todo"){
-      f.push(h("div",{class:"field"}, h("label",{for:"f-due"},"Prazo (opcional)"), h("input",{type:"date", id:"f-due", value:d.due||"", onchange:e=>d.due=e.target.value})));
+      const dueIn = h("input",{type:"date", id:"f-due", value:d.due||"", style:"flex:1;min-width:150px", onchange:e=>d.due=e.target.value, onblur:e=>d.due=e.target.value});
+      f.push(h("div",{class:"field"}, h("label",{for:"f-due"},"Prazo (opcional)"),
+        h("div",{class:"inline"}, dueIn, h("button",{type:"button", class:"btn", onclick:()=>{ dueIn.value=""; d.due=""; }},"Sem prazo"))));
       const ps = byKind("project");
       const sel = h("select",{id:"f-proj", onchange:e=>d.project=e.target.value}, h("option",{value:""},"Sem projeto"), ps.map(p=>h("option",{value:p.id, selected:d.project===p.id},p.title)));
       f.push(h("div",{class:"field"}, h("label",{for:"f-proj"},"Projeto"), sel));
