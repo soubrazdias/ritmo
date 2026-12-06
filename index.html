@@ -226,6 +226,13 @@ nav.tabs button.on{color:var(--accent)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 150px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
 .note{font-size:13px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.hbtn:active{transform:none}}
+.lock{position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
+.lock h2{font:700 22px/1.2 var(--display);margin:0}
+.lock .dots{display:flex;gap:14px}.lock .dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent)}.lock .dots i.on{background:var(--accent)}
+.lock .pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+.lock .pad button{height:72px;border-radius:50%;border:0;background:var(--surface);font:600 26px var(--display);color:var(--ink)}
+.lock .pad button.x{background:transparent;font-size:16px}
+.lock.shake .dots{animation:shk .35s}@keyframes shk{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 </style>
 </head>
 <body>
@@ -884,6 +891,82 @@ function viewConquistas(){
   ];
 }
 
+
+/* ---------- código de acesso (só neste aparelho) ---------- */
+const LOCK_KEY = "ritmo-lock";
+const lockGet = () => { try { return JSON.parse(localStorage.getItem(LOCK_KEY)) || null; } catch(e){ return null; } };
+const lockSet = v => { try { v ? localStorage.setItem(LOCK_KEY, JSON.stringify(v)) : localStorage.removeItem(LOCK_KEY); } catch(e){} };
+async function pinHash(pin, salt){
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+async function pinSave(pin){ const salt = Math.random().toString(36).slice(2) + Date.now().toString(36); lockSet({salt, hash: await pinHash(pin, salt)}); }
+async function pinOk(pin){ const l = lockGet(); return !!l && (await pinHash(pin, l.salt)) === l.hash; }
+let lockEl = null, hiddenAt = 0;
+function showLock(){
+  const l = lockGet(); if (!l || lockEl) return;
+  if (l.reset && Date.now() >= l.reset){ lockSet(null); toast("Código de acesso removido"); return; }
+  let pin = "";
+  lockEl = h("div",{class:"lock", role:"dialog", "aria-modal":"true", "aria-label":"Digite o código"});
+  const draw = () => {
+    const cur = lockGet() || {};
+    const left = cur.reset ? Math.max(1, Math.ceil((cur.reset - Date.now())/3600000)) : 0;
+    lockEl.replaceChildren(
+      h("h2",null,"Ritmo"), h("div",{class:"note"},"Digite seu código"),
+      h("div",{class:"dots"}, [0,1,2,3].map(i => h("i",{class: i < pin.length ? "on" : ""}))),
+      h("div",{class:"pad"}, ["1","2","3","4","5","6","7","8","9","",  "0","⌫"].map(k => k==="" ? h("span") :
+        h("button",{type:"button", class: k==="⌫" ? "x" : "", "aria-label": k==="⌫" ? "Apagar" : k, onclick: async () => {
+          if (k==="⌫"){ pin = pin.slice(0,-1); draw(); return; }
+          if (pin.length >= 4) return;
+          pin += k; draw();
+          if (pin.length === 4){
+            if (await pinOk(pin)){ const c = lockGet(); if (c && c.reset){ delete c.reset; lockSet(c); } lockEl.remove(); lockEl = null; }
+            else { lockEl.classList.add("shake"); setTimeout(()=>{ if (lockEl){ lockEl.classList.remove("shake"); pin=""; draw(); } }, 400); }
+          }
+        }}, k))),
+      left ? h("div",{class:"note", style:"text-align:center;max-width:300px"},"O código será removido em cerca de "+left+" h. Se lembrar antes, é só digitar.")
+        : h("button",{type:"button", class:"link", onclick:()=>{
+            if (!confirmForgot){ confirmForgot = true; draw(); return; }
+            const c = lockGet(); if (c){ c.reset = Date.now() + 24*3600000; lockSet(c); } confirmForgot = false; draw(); }},
+          confirmForgot ? "Confirmar: remover o código daqui a 24 h" : "Esqueci o código"),
+      confirmForgot && !left ? h("div",{class:"note", style:"text-align:center;max-width:300px"},"Por segurança, o código só é removido 24 horas depois. Seus dados não são apagados.") : h("span"));
+  };
+  let confirmForgot = false;
+  draw(); document.body.append(lockEl);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 60000) showLock();
+});
+function lockSection(draw){
+  const on = !!lockGet();
+  const st = lockSection.st || (lockSection.st = {mode:null, a:"", b:"", c:"", err:""});
+  const inp = (id, label, key) => h("div",{class:"field"}, h("label",{for:id}, label),
+    h("input",{type:"password", id, inputmode:"numeric", pattern:"[0-9]*", maxlength:"4", autocomplete:"off", value:st[key], oninput:e=>{ st[key] = e.target.value.replace(/\D/g,"").slice(0,4); e.target.value = st[key]; }}));
+  const reset = () => { st.mode=null; st.a=""; st.b=""; st.c=""; st.err=""; };
+  const body = [];
+  if (!st.mode){
+    body.push(h("p",{class:"note",style:"margin:0"}, on ? "Ligado: o app pede o código ao abrir e depois de 1 minuto fora dele." : "Peça um código de 4 números para abrir o app neste aparelho."));
+    body.push(h("div",{class:"actions"}, on
+      ? [h("button",{type:"button",class:"btn", onclick:()=>{ reset(); st.mode="change"; draw(); }},"Mudar código"), h("button",{type:"button",class:"btn danger", onclick:()=>{ reset(); st.mode="off"; draw(); }},"Desligar")]
+      : h("button",{type:"button",class:"btn primary", onclick:()=>{ reset(); st.mode="new"; draw(); }},"Criar código")));
+  } else {
+    if (st.mode==="off" || st.mode==="change") body.push(inp("f-pin-old","Código atual","b"));
+    if (st.mode!=="off"){ body.push(inp("f-pin-a","Novo código (4 números)","a")); body.push(inp("f-pin-c","Repita o novo código","c")); }
+    if (st.err) body.push(h("div",{class:"note",style:"color:var(--bad)"}, st.err));
+    body.push(h("div",{class:"actions"},
+      h("button",{type:"button",class:"btn primary", onclick: async ()=>{
+        if (st.mode!=="new" && !(await pinOk(st.b||""))){ st.err="Código atual errado."; draw(); return; }
+        if (st.mode==="off"){ lockSet(null); reset(); draw(); toast("Código desligado"); return; }
+        if (!/^\d{4}$/.test(st.a||"")){ st.err="Use 4 números."; draw(); return; }
+        if (st.a !== st.c){ st.err="Os dois códigos não são iguais."; draw(); return; }
+        await pinSave(st.a); reset(); draw(); toast("Código salvo");
+      }}, st.mode==="off" ? "Desligar código" : "Salvar código"),
+      h("button",{type:"button",class:"btn", onclick:()=>{ reset(); draw(); }},"Cancelar")));
+  }
+  return h("section",null, h("h2",null,"Código de acesso"), h("div",{style:"display:flex;flex-direction:column;gap:10px"}, body),
+    h("p",{class:"note",style:"margin:4px 0 0"},"Fica só neste aparelho e não vai no backup. Se esquecer, dá para remover pela tela de bloqueio: ele sai depois de 24 horas, sem apagar seus dados."));
+}
 /* ---------- editor (folha inferior) ---------- */
 const KIND_LABEL = {habit:"Hábito", daily:"Rotina", todo:"Tarefa", appt:"Compromisso", project:"Projeto"};
 const TAB_KIND = {hoje:"todo", habitos:"habit", rotina:"daily", tarefas:"todo", projetos:"todo"};
@@ -1087,6 +1170,7 @@ function openSettings(){
             h("div",{class:"actions"},
               h("button",{type:"button",class:"btn danger armed", onclick:()=>{ const keep=new Set(pendingImport.map(i=>i.id)); for (const id of Object.keys(items)) if (!keep.has(id)) del(id); for (const i of pendingImport) put(i); pendingImport=null; scrim.remove(); render(); toast("Backup importado"); }},"Substituir pelos dados do backup"),
               h("button",{type:"button",class:"btn", onclick:()=>{ pendingImport=null; draw(); }},"Cancelar"))) : null)),
+      lockSection(draw),
       h("section",null, h("h2",null,"Gamificação"),
         h("div",{style:"display:flex;flex-direction:column;gap:10px"},
           h("button",{type:"button", class:"switch", role:"switch", "aria-checked":String(gameOn()), onclick:()=>{ setCfg({gamify:!gameOn()}); draw(); toast(gameOn()?"Gamificação ligada":"Gamificação desligada"); }},
@@ -1152,6 +1236,7 @@ function loadExamples(){
   toast("Exemplos carregados. Para apagar, use o aviso no topo.");
 }
 
+showLock();
 boot();
 if (!IN_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
