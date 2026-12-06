@@ -206,7 +206,7 @@ nav.tabs button.on{color:var(--accent)}
 .sheet h3{font:700 22px/1.2 var(--display);margin:0}
 .field{display:flex;flex-direction:column;gap:6px}
 .field>label,.field>.lbl{font-size:13px;font-weight:600;color:var(--muted)}
-.field input[type=text],.field input[type=date],.field select,.field textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px}
+.field input[type=text],.field input[type=password],.field input[type=date],.field select,.field textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px}
 .field textarea{min-height:70px;resize:vertical}
 .toggles{display:flex;gap:6px;flex-wrap:wrap}
 .toggles button{min-width:42px;height:42px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);font-weight:600}
@@ -893,45 +893,76 @@ function viewConquistas(){
 
 
 /* ---------- código de acesso (só neste aparelho) ---------- */
-const LOCK_KEY = "ritmo-lock";
+const LOCK_KEY = "ritmo-lock", RESET_MS = 5*3600000;
 const lockGet = () => { try { return JSON.parse(localStorage.getItem(LOCK_KEY)) || null; } catch(e){ return null; } };
 const lockSet = v => { try { v ? localStorage.setItem(LOCK_KEY, JSON.stringify(v)) : localStorage.removeItem(LOCK_KEY); } catch(e){} };
+const normAns = t => String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
 async function pinHash(pin, salt){
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join("");
 }
-async function pinSave(pin){ const salt = Math.random().toString(36).slice(2) + Date.now().toString(36); lockSet({salt, hash: await pinHash(pin, salt)}); }
+const newSalt = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+async function pinSave(pin, q, ans){
+  const old = lockGet() || {};
+  const salt = newSalt(), v = {salt, hash: await pinHash(pin, salt)};
+  if (q && ans){ v.q = q; v.asalt = newSalt(); v.ahash = await pinHash(normAns(ans), v.asalt); }
+  else if (old.q){ v.q = old.q; v.asalt = old.asalt; v.ahash = old.ahash; }
+  lockSet(v);
+}
 async function pinOk(pin){ const l = lockGet(); return !!l && (await pinHash(pin, l.salt)) === l.hash; }
+async function ansOk(ans){ const l = lockGet(); return !!l && !!l.ahash && (await pinHash(normAns(ans), l.asalt)) === l.ahash; }
 let lockEl = null, hiddenAt = 0;
 function showLock(){
-  const l = lockGet(); if (!l || lockEl) return;
-  if (l.reset && Date.now() >= l.reset){ lockSet(null); toast("Código de acesso removido"); return; }
-  let pin = "";
+  if (!lockGet() || lockEl) return;
+  let pin = "", mode = "pin", ans = "", err = "", na = "", nb = "";
   lockEl = h("div",{class:"lock", role:"dialog", "aria-modal":"true", "aria-label":"Digite o código"});
+  const unlock = () => { lockEl.remove(); lockEl = null; };
+  const field = (id, label, val, set, num) => h("div",{class:"field", style:"width:100%;max-width:320px"}, h("label",{for:id}, label),
+    h("input", num ? {type:"password", id, inputmode:"numeric", pattern:"[0-9]*", maxlength:"4", autocomplete:"off", value:val, oninput:e=>{ e.target.value = e.target.value.replace(/\D/g,"").slice(0,4); set(e.target.value); }}
+                   : {type:"text", id, autocomplete:"off", autocapitalize:"off", value:val, oninput:e=>set(e.target.value)}));
   const draw = () => {
-    const cur = lockGet() || {};
-    const left = cur.reset ? Math.max(1, Math.ceil((cur.reset - Date.now())/3600000)) : 0;
-    lockEl.replaceChildren(
-      h("h2",null,"Ritmo"), h("div",{class:"note"},"Digite seu código"),
-      h("div",{class:"dots"}, [0,1,2,3].map(i => h("i",{class: i < pin.length ? "on" : ""}))),
-      h("div",{class:"pad"}, ["1","2","3","4","5","6","7","8","9","",  "0","⌫"].map(k => k==="" ? h("span") :
-        h("button",{type:"button", class: k==="⌫" ? "x" : "", "aria-label": k==="⌫" ? "Apagar" : k, onclick: async () => {
-          if (k==="⌫"){ pin = pin.slice(0,-1); draw(); return; }
-          if (pin.length >= 4) return;
-          pin += k; draw();
-          if (pin.length === 4){
-            if (await pinOk(pin)){ const c = lockGet(); if (c && c.reset){ delete c.reset; lockSet(c); } lockEl.remove(); lockEl = null; }
-            else { lockEl.classList.add("shake"); setTimeout(()=>{ if (lockEl){ lockEl.classList.remove("shake"); pin=""; draw(); } }, 400); }
-          }
-        }}, k))),
-      left ? h("div",{class:"note", style:"text-align:center;max-width:300px"},"O código será removido em cerca de "+left+" h. Se lembrar antes, é só digitar.")
-        : h("button",{type:"button", class:"link", onclick:()=>{
-            if (!confirmForgot){ confirmForgot = true; draw(); return; }
-            const c = lockGet(); if (c){ c.reset = Date.now() + 24*3600000; lockSet(c); } confirmForgot = false; draw(); }},
-          confirmForgot ? "Confirmar: remover o código daqui a 24 h" : "Esqueci o código"),
-      confirmForgot && !left ? h("div",{class:"note", style:"text-align:center;max-width:300px"},"Por segurança, o código só é removido 24 horas depois. Seus dados não são apagados.") : h("span"));
+    const l = lockGet() || {};
+    if (l.reset && Date.now() >= l.reset && mode !== "newpin") mode = "newpin";
+    const left = l.reset && Date.now() < l.reset ? l.reset - Date.now() : 0;
+    const kids = [h("h2",null,"Ritmo")];
+    if (mode === "pin"){
+      kids.push(h("div",{class:"note"},"Digite seu código"),
+        h("div",{class:"dots"}, [0,1,2,3].map(i => h("i",{class: i < pin.length ? "on" : ""}))),
+        h("div",{class:"pad"}, ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k => k==="" ? h("span") :
+          h("button",{type:"button", class: k==="⌫" ? "x" : "", "aria-label": k==="⌫" ? "Apagar" : k, onclick: async () => {
+            if (k==="⌫"){ pin = pin.slice(0,-1); draw(); return; }
+            if (pin.length >= 4) return;
+            pin += k; draw();
+            if (pin.length === 4){
+              if (await pinOk(pin)){ const c = lockGet(); if (c && c.reset){ delete c.reset; lockSet(c); } unlock(); }
+              else { lockEl.classList.add("shake"); setTimeout(()=>{ if (lockEl){ lockEl.classList.remove("shake"); pin=""; draw(); } }, 400); }
+            }
+          }}, k))));
+      if (left) kids.push(h("div",{class:"note", style:"text-align:center;max-width:300px"},"Resposta certa. Você poderá criar um código novo em cerca de "+Math.ceil(left/3600000)+" h. Se lembrar o código antes, é só digitar."));
+      else if (l.ahash) kids.push(h("button",{type:"button", class:"link", onclick:()=>{ mode="ask"; err=""; ans=""; draw(); }},"Esqueci o código"));
+    } else if (mode === "ask"){
+      kids.push(h("div",{class:"note", style:"text-align:center;max-width:320px"},"Responda sua pergunta de segurança. Se acertar, você poderá criar um código novo daqui a 5 horas."),
+        field("f-ans", l.q, ans, v=>ans=v, false),
+        err ? h("div",{class:"note",style:"color:var(--bad)"}, err) : h("span"),
+        h("div",{class:"actions"},
+          h("button",{type:"button", class:"btn primary", onclick: async ()=>{
+            if (await ansOk(ans)){ const c = lockGet(); c.reset = Date.now() + RESET_MS; lockSet(c); mode="pin"; pin=""; draw(); }
+            else { err = "Resposta errada."; draw(); }
+          }},"Confirmar"),
+          h("button",{type:"button", class:"btn", onclick:()=>{ mode="pin"; draw(); }},"Voltar")));
+    } else {
+      kids.push(h("div",{class:"note", style:"text-align:center;max-width:320px"},"Crie seu código novo."),
+        field("f-na","Novo código (4 números)", na, v=>na=v, true),
+        field("f-nb","Repita o novo código", nb, v=>nb=v, true),
+        err ? h("div",{class:"note",style:"color:var(--bad)"}, err) : h("span"),
+        h("button",{type:"button", class:"btn primary", onclick: async ()=>{
+          if (!/^\d{4}$/.test(na)){ err="Use 4 números."; draw(); return; }
+          if (na !== nb){ err="Os dois códigos não são iguais."; draw(); return; }
+          await pinSave(na); unlock(); toast("Código novo salvo");
+        }},"Salvar e entrar"));
+    }
+    lockEl.replaceChildren(...kids);
   };
-  let confirmForgot = false;
   draw(); document.body.append(lockEl);
 }
 document.addEventListener("visibilitychange", () => {
@@ -939,20 +970,25 @@ document.addEventListener("visibilitychange", () => {
   else if (hiddenAt && Date.now() - hiddenAt > 60000) showLock();
 });
 function lockSection(draw){
-  const on = !!lockGet();
-  const st = lockSection.st || (lockSection.st = {mode:null, a:"", b:"", c:"", err:""});
-  const inp = (id, label, key) => h("div",{class:"field"}, h("label",{for:id}, label),
-    h("input",{type:"password", id, inputmode:"numeric", pattern:"[0-9]*", maxlength:"4", autocomplete:"off", value:st[key], oninput:e=>{ st[key] = e.target.value.replace(/\D/g,"").slice(0,4); e.target.value = st[key]; }}));
-  const reset = () => { st.mode=null; st.a=""; st.b=""; st.c=""; st.err=""; };
+  const l = lockGet(), on = !!l;
+  const st = lockSection.st || (lockSection.st = {});
+  const inp = (id, label, key, num) => h("div",{class:"field"}, h("label",{for:id}, label),
+    h("input", num ? {type:"password", id, inputmode:"numeric", pattern:"[0-9]*", maxlength:"4", autocomplete:"off", value:st[key]||"", oninput:e=>{ st[key] = e.target.value.replace(/\D/g,"").slice(0,4); e.target.value = st[key]; }}
+                   : {type:"text", id, autocomplete:"off", value:st[key]||"", placeholder: key==="q" ? "Ex.: Nome do meu melhor amigo?" : "", oninput:e=>{ st[key] = e.target.value; }}));
+  const reset = () => { for (const k of Object.keys(st)) delete st[k]; };
   const body = [];
   if (!st.mode){
-    body.push(h("p",{class:"note",style:"margin:0"}, on ? "Ligado: o app pede o código ao abrir e depois de 1 minuto fora dele." : "Peça um código de 4 números para abrir o app neste aparelho."));
+    body.push(h("p",{class:"note",style:"margin:0"}, on ? "Ligado: o app pede o código ao abrir e depois de 1 minuto fora dele."+(l.q ? " Pergunta de segurança: "+l.q : "") : "Peça um código de 4 números para abrir o app neste aparelho."));
     body.push(h("div",{class:"actions"}, on
-      ? [h("button",{type:"button",class:"btn", onclick:()=>{ reset(); st.mode="change"; draw(); }},"Mudar código"), h("button",{type:"button",class:"btn danger", onclick:()=>{ reset(); st.mode="off"; draw(); }},"Desligar")]
+      ? [h("button",{type:"button",class:"btn", onclick:()=>{ reset(); st.mode="change"; draw(); }},"Mudar código ou pergunta"), h("button",{type:"button",class:"btn danger", onclick:()=>{ reset(); st.mode="off"; draw(); }},"Desligar")]
       : h("button",{type:"button",class:"btn primary", onclick:()=>{ reset(); st.mode="new"; draw(); }},"Criar código")));
   } else {
-    if (st.mode==="off" || st.mode==="change") body.push(inp("f-pin-old","Código atual","b"));
-    if (st.mode!=="off"){ body.push(inp("f-pin-a","Novo código (4 números)","a")); body.push(inp("f-pin-c","Repita o novo código","c")); }
+    if (st.mode!=="new") body.push(inp("f-pin-old","Código atual","b",true));
+    if (st.mode!=="off"){
+      body.push(inp("f-pin-a","Novo código (4 números)","a",true), inp("f-pin-c","Repita o novo código","c",true));
+      body.push(inp("f-q","Pergunta de segurança","q",false), inp("f-ans-set","Resposta","r",false));
+      body.push(h("span",{class:"note"},"Se esquecer o código, você responde a pergunta e pode criar outro código 5 horas depois. Maiúsculas e acentos não fazem diferença na resposta."));
+    }
     if (st.err) body.push(h("div",{class:"note",style:"color:var(--bad)"}, st.err));
     body.push(h("div",{class:"actions"},
       h("button",{type:"button",class:"btn primary", onclick: async ()=>{
@@ -960,12 +996,14 @@ function lockSection(draw){
         if (st.mode==="off"){ lockSet(null); reset(); draw(); toast("Código desligado"); return; }
         if (!/^\d{4}$/.test(st.a||"")){ st.err="Use 4 números."; draw(); return; }
         if (st.a !== st.c){ st.err="Os dois códigos não são iguais."; draw(); return; }
-        await pinSave(st.a); reset(); draw(); toast("Código salvo");
+        const q = (st.q||"").trim(), r = normAns(st.r);
+        if (!q || !r){ st.err="Escreva a pergunta e a resposta de segurança."; draw(); return; }
+        await pinSave(st.a, q, r); reset(); draw(); toast("Código salvo");
       }}, st.mode==="off" ? "Desligar código" : "Salvar código"),
       h("button",{type:"button",class:"btn", onclick:()=>{ reset(); draw(); }},"Cancelar")));
   }
   return h("section",null, h("h2",null,"Código de acesso"), h("div",{style:"display:flex;flex-direction:column;gap:10px"}, body),
-    h("p",{class:"note",style:"margin:4px 0 0"},"Fica só neste aparelho e não vai no backup. Se esquecer, dá para remover pela tela de bloqueio: ele sai depois de 24 horas, sem apagar seus dados."));
+    h("p",{class:"note",style:"margin:4px 0 0"},"Fica só neste aparelho e não vai no backup."));
 }
 /* ---------- editor (folha inferior) ---------- */
 const KIND_LABEL = {habit:"Hábito", daily:"Rotina", todo:"Tarefa", appt:"Compromisso", project:"Projeto"};
