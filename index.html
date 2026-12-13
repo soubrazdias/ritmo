@@ -122,6 +122,26 @@ section>h2{font:600 13px/1 var(--body);text-transform:uppercase;letter-spacing:.
 .streak .tx{flex:1;min-width:0;font-size:13px;color:var(--muted);line-height:1.3}
 .streak .tx strong{color:var(--ink);font-size:14px;display:block}
 .streak .go{color:var(--muted);font-size:18px}
+.rbox{grid-column:1 / -1;display:flex;align-items:center;gap:12px;background:var(--surface-2);border-radius:12px;padding:10px 12px;text-align:left;width:100%}
+.rbox .num{font:700 26px/1 var(--display);font-variant-numeric:tabular-nums;color:var(--p3)}
+.rbox .tx{flex:1;min-width:0;font-size:13px;color:var(--muted);line-height:1.3}
+.rbox .tx strong{color:var(--ink);font-size:14px;display:block}
+.rbox .go{color:var(--muted);font-size:18px}
+.rparts{display:flex;flex-direction:column;background:var(--surface);border-radius:var(--r);padding:4px 16px}
+.rparts div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.rparts div:first-child{border-top:0}
+.rparts div span{color:var(--muted)}
+.rparts div b{font-variant-numeric:tabular-nums}
+.rparts div.tot b{color:var(--p3);font-size:17px}
+.rhist{display:flex;align-items:flex-end;gap:6px;height:90px;background:var(--surface);border-radius:var(--r);padding:12px 16px 8px}
+.rhist div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:var(--muted);min-width:0}
+.rhist i{display:block;width:100%;max-width:26px;border-radius:4px 4px 2px 2px;background:var(--p3)}
+.rhist i.cur{background:color-mix(in srgb,var(--p3) 45%,var(--surface-2))}
+.bigstats.r5{grid-template-columns:repeat(2,1fr)}
+.bigstats.r5>div:first-child{grid-column:1 / -1}
+details.formula{font-size:13px;color:var(--muted);margin-top:4px}
+details.formula summary{cursor:pointer;font-size:13px;color:var(--muted)}
+details.formula ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .week i.part{background:color-mix(in srgb,var(--accent) 35%,var(--surface-2))}
 .weekcard{background:var(--surface);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;border:2px solid var(--accent)}
 .weekcard h3{font:700 20px/1.2 var(--display);margin:0}
@@ -553,7 +573,7 @@ function viewHoje(){
     streakBtn = h("button",{type:"button", class:"streak", onclick:()=>{ ui.view="conquistas"; render(); $("#main").scrollTop=0; }},
       h("span",{class:"num"}, String(cur)),
       h("span",{class:"tx"}, h("strong",null, (cur===1?"dia completo seguido":"dias completos seguidos")+(dr.complete?" · hoje fechado":"")),
-        "Recorde "+Math.max(gs.best||0,cur)+" · "+(gs.bank||0)+((gs.bank||0)===1?" folga":" folgas")+" · "+ACH.filter(a=>gs.ach&&gs.ach[a.id]).length+" conquistas"),
+        "Recorde "+Math.max(gs.best||0,cur)+" · "+(gs.bank||0)+((gs.bank||0)===1?" folga":" folgas")+" · "+achAll(gs).filter(a=>gs.ach&&gs.ach[a.id]).length+" conquistas"),
       h("span",{class:"go"},"›"));
     week.replaceChildren();
     for (let i=6;i>=0;i--){ const dd = key(addDays(now,-i)); const st = dayRings(dd, gs); const avg = (st.r+st.h+st.t)/3;
@@ -571,6 +591,7 @@ function viewHoje(){
           h("span",{class:"lg"}, h("i",{class:"y"}), "3 dias"), h("span",{class:"lg"}, h("i",{class:"rd"}), "hoje"))),
       ringBox, legend,
       streakBtn,
+      gm ? ritmoBtn() : null,
       h("div",{class:"wk"}, h("div",{class:"note"}, gm ? "Últimos 7 dias (verde cheio = dia completo)" : "Rotina feita nos últimos 7 dias"), week)),
     h("section",null, h("h2",null,"Rotina de hoje", dailies.some(pausedNow) ? h("button",{class:"link", onclick:()=>{ ui.tab="rotina"; ui.view=null; saveUI(); render(); const el=document.getElementById("pausadas"); if (el) el.scrollIntoView(); }}, dailies.filter(pausedNow).length+" pausada"+(dailies.filter(pausedNow).length>1?"s":"")+" ›") : null), list(dueToday.map(dailyRow), "Nada agendado para hoje. Crie itens na aba Rotina.")),
     h("section",null, h("h2",null,"Hábitos"), list(habits.map(x=>habitRow(x,true)), "Crie hábitos para contar acertos (+) e deslizes (−).")),
@@ -707,14 +728,16 @@ const TITLES = {hoje:"Hoje", habitos:"Hábitos", rotina:"Rotina", tarefas:"Taref
 function render(){
   const now = nowTz(); lastDay = key(now);
   const ds = now.toLocaleDateString("pt-BR",{weekday:"long", day:"numeric", month:"long"}); $("#today-date").textContent = ds.charAt(0).toUpperCase()+ds.slice(1);
-  $("#title").textContent = ui.tab==="hoje" && ui.view==="agenda" ? "Agenda" : ui.tab==="hoje" && ui.view==="conquistas" ? "Conquistas" : TITLES[ui.tab];
+  $("#title").textContent = ui.tab==="hoje" && ui.view==="agenda" ? "Agenda" : ui.tab==="hoje" && ui.view==="conquistas" ? "Conquistas" : ui.tab==="hoje" && ui.view==="ritmo" ? "Ritmo" : TITLES[ui.tab];
   renderTabs();
   const v = $("#view");
   if (mode === "loading"){ v.replaceChildren(h("div",{class:"empty"}, h("strong",null,"Carregando seus hábitos…"))); return; }
+  rCache = null;
   settleGame();
   let kids;
   if (!Object.values(items).some(i=>i.kind!=="settings")) kids = welcome();
   else if (ui.tab==="hoje" && ui.view==="conquistas") kids = gameOn() ? viewConquistas() : (ui.view=null, viewHoje());
+  else if (ui.tab==="hoje" && ui.view==="ritmo") kids = gameOn() ? viewRitmo() : (ui.view=null, viewHoje());
   else if (ui.tab==="hoje" && ui.view==="agenda") kids = viewAgenda();
   else kids = ({hoje:viewHoje, habitos:viewHabitos, rotina:viewRotina, tarefas:viewTarefas, projetos:viewProjetos})[ui.tab]();
   v.replaceChildren(...[ui.project || ui.view ? null : exampleBanner()].concat(kids).filter(Boolean));
@@ -758,25 +781,65 @@ const MEDAL = {
   cal:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M8.5 14.5l2 2 4-4"/></svg>',
   check:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   folder:'<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  wave:'<svg viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-9 2 2h4"/></svg>',
   shield:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>',
 };
 const best = (g,c) => Math.max(g.best||0, c);
+const projsDone = () => byKind("project").filter(p=>{ const st=projStats(p); return st.n>0 && st.d===st.n; }).length;
+const fmtN = n => Number(n).toLocaleString("pt-BR");
+/* Famílias de conquistas: depois do último degrau fixo, o app cria sozinho o próximo (≈ +25%). */
+const FAM = {
+  seq:{ic:"flame", m:(g,c)=>best(g,c), t:n=>n+" dias seguidos", d:n=>n+" dias completos seguidos."},
+  hab:{ic:"plus", m:()=>totalUps(), t:n=>fmtN(n)+" acertos", d:n=>fmtN(n)+" toques no + somando todos os hábitos."},
+  rotc:{ic:"cal", m:()=>byKind("daily").reduce((x,d)=>Math.max(x, Object.keys(d.log||{}).length), 0), t:n=>"Constância "+n, d:n=>"Uma mesma rotina feita "+n+" vezes."},
+  rots:{ic:"cal", m:()=>byKind("daily").reduce((x,d)=>Math.max(x, streak(d)), 0), t:n=>n+" dias seguidos na rotina", d:n=>"Sequência de "+n+" dias numa rotina."},
+  tar:{ic:"check", m:()=>byKind("todo").filter(x=>x.done).length, t:n=>fmtN(n)+" tarefas", d:n=>fmtN(n)+" tarefas concluídas."},
+  comp:{ic:"cal", m:()=>apptOnTime(), t:n=>fmtN(n)+" compromissos", d:n=>fmtN(n)+" compromissos feitos até a data."},
+  proj:{ic:"folder", m:()=>projsDone(), t:n=>n+" projetos entregues", d:n=>"Concluiu todas as tarefas de "+n+" projetos."},
+  rsem:{ic:"wave", r:1, m:()=>ritmoStats().bestWeek, t:n=>"Ritmo semanal "+fmtN(n), d:n=>fmtN(n)+" de Ritmo numa semana."},
+  rmes:{ic:"wave", r:1, m:()=>ritmoStats().bestMonth, t:n=>"Ritmo mensal "+fmtN(n), d:n=>fmtN(n)+" de Ritmo num mês."},
+  rtot:{ic:"wave", r:1, m:()=>ritmoStats().total, t:n=>"Ritmo acumulado "+fmtN(n), d:n=>fmtN(n)+" de Ritmo somando todas as semanas."},
+};
+const famTest = (f,n) => (g,c) => FAM[f].m(g,c) >= n;
+const RA = (f,n) => ({id:f+n, fam:f, n, ic:"wave", t:FAM[f].t(n), d:FAM[f].d(n), test:famTest(f,n)});
 const ACH = [
   {id:"dia1", ic:"star", t:"Primeiro dia completo", d:"Fechou os três anéis num dia.", test:(g,c)=>best(g,c)>=1},
-  {id:"seq3", ic:"flame", t:"Pegando ritmo", d:"3 dias completos seguidos.", test:(g,c)=>best(g,c)>=3},
-  {id:"seq7", ic:"flame", t:"Semana perfeita", d:"7 dias completos seguidos.", test:(g,c)=>best(g,c)>=7},
-  {id:"seq30", ic:"flame", t:"Mês inteiro", d:"30 dias completos seguidos.", test:(g,c)=>best(g,c)>=30},
-  {id:"seq100", ic:"flame", t:"Cem dias", d:"100 dias completos seguidos.", test:(g,c)=>best(g,c)>=100},
-  {id:"hab100", ic:"plus", t:"Cem acertos", d:"100 toques no + somando todos os hábitos.", test:()=>totalUps()>=100},
-  {id:"hab1000", ic:"plus", t:"Mil acertos", d:"1.000 toques no + somando todos os hábitos.", test:()=>totalUps()>=1000},
-  {id:"rot30", ic:"cal", t:"Constância", d:"Uma mesma rotina feita 30 vezes.", test:()=>byKind("daily").some(x=>Object.keys(x.log||{}).length>=30)},
-  {id:"rot21", ic:"cal", t:"21 dias seguidos", d:"Sequência de 21 dias numa rotina.", test:()=>byKind("daily").some(x=>streak(x)>=21)},
-  {id:"tar10", ic:"check", t:"Mãos à obra", d:"10 tarefas concluídas.", test:()=>byKind("todo").filter(x=>x.done).length>=10},
-  {id:"tar50", ic:"check", t:"Lista em dia", d:"50 tarefas concluídas.", test:()=>byKind("todo").filter(x=>x.done).length>=50},
-  {id:"comp10", ic:"cal", t:"Compromisso cumprido", d:"10 compromissos feitos até a data.", test:()=>apptOnTime()>=10},
-  {id:"proj1", ic:"folder", t:"Projeto entregue", d:"Concluiu todas as tarefas de um projeto.", test:()=>byKind("project").some(p=>{ const st=projStats(p); return st.n>0 && st.d===st.n; })},
+  {id:"seq3", fam:"seq", n:3, ic:"flame", t:"Pegando ritmo", d:"3 dias completos seguidos.", test:famTest("seq",3)},
+  {id:"seq7", fam:"seq", n:7, ic:"flame", t:"Semana perfeita", d:"7 dias completos seguidos.", test:famTest("seq",7)},
+  {id:"seq30", fam:"seq", n:30, ic:"flame", t:"Mês inteiro", d:"30 dias completos seguidos.", test:famTest("seq",30)},
+  {id:"seq100", fam:"seq", n:100, ic:"flame", t:"Cem dias", d:"100 dias completos seguidos.", test:famTest("seq",100)},
+  {id:"hab100", fam:"hab", n:100, ic:"plus", t:"Cem acertos", d:"100 toques no + somando todos os hábitos.", test:famTest("hab",100)},
+  {id:"hab1000", fam:"hab", n:1000, ic:"plus", t:"Mil acertos", d:"1.000 toques no + somando todos os hábitos.", test:famTest("hab",1000)},
+  {id:"rot30", fam:"rotc", n:30, ic:"cal", t:"Constância", d:"Uma mesma rotina feita 30 vezes.", test:famTest("rotc",30)},
+  {id:"rot21", fam:"rots", n:21, ic:"cal", t:"21 dias seguidos", d:"Sequência de 21 dias numa rotina.", test:famTest("rots",21)},
+  {id:"tar10", fam:"tar", n:10, ic:"check", t:"Mãos à obra", d:"10 tarefas concluídas.", test:famTest("tar",10)},
+  {id:"tar50", fam:"tar", n:50, ic:"check", t:"Lista em dia", d:"50 tarefas concluídas.", test:famTest("tar",50)},
+  {id:"comp10", fam:"comp", n:10, ic:"cal", t:"Compromisso cumprido", d:"10 compromissos feitos até a data.", test:famTest("comp",10)},
+  {id:"proj1", fam:"proj", n:1, ic:"folder", t:"Projeto entregue", d:"Concluiu todas as tarefas de um projeto.", test:famTest("proj",1)},
   {id:"folga", ic:"shield", t:"Rede de segurança", d:"Ganhou a primeira folga (7 dias completos seguidos).", test:g=>(g.bank||0)>0 || (g.frozen||[]).length>0},
+  RA("rsem",50), RA("rsem",100), RA("rsem",150), RA("rsem",200), RA("rsem",250),
+  RA("rmes",200), RA("rmes",400), RA("rmes",700), RA("rmes",1000),
+  RA("rtot",500), RA("rtot",1000), RA("rtot",2500), RA("rtot",5000), RA("rtot",10000),
 ];
+function nextStep(n){ const x = n*1.25; const r = x<20?1 : x<200?5 : x<2000?10 : x<20000?50 : 100; return Math.max(n+1, Math.round(x/r)*r); }
+/* Lista completa: fixas + automáticas já ganhas + a próxima a ser batida de cada família. */
+function achAll(g, award){
+  g = g || game(); const out = ACH.slice(); const ach = g.ach || {};
+  const place = a => { let i = -1; out.forEach((x,j) => { if (x.fam === a.fam) i = j; }); out.splice(i+1, 0, a); };
+  for (const f of Object.keys(FAM)){
+    const fixed = ACH.filter(a => a.fam === f); if (!fixed.length || !fixed.every(a => ach[a.id])) continue;
+    let n = Math.max(...fixed.map(a => a.n)), val = null;
+    for (let i = 0; i < 60; i++){
+      n = nextStep(n); const id = "x:"+f+":"+n;
+      const a = {id, fam:f, n, auto:true, ic:FAM[f].ic, t:FAM[f].t(n), d:FAM[f].d(n), test:famTest(f,n)};
+      place(a);
+      if (ach[id]) continue;
+      if (award){ if (val === null) val = FAM[f].m(g, award.cur); if (val >= n){ ach[id] = award.today; award.fresh.push(a); continue; } }
+      break;
+    }
+  }
+  return out;
+}
 let pendingCelebration = null;
 function settleGame(){
   if (!gameOn() || mode === "loading") return;
@@ -807,6 +870,8 @@ function settleGame(){
   g.best = Math.max(g.best||0, cur);
   const fresh = [];
   for (const a of ACH) if (!g.ach[a.id] && a.test(g, cur)){ g.ach[a.id] = today; fresh.push(a); }
+  achAll(g, {today, cur, fresh});
+  ritmoFreeze(g);
   let party = false;
   if (dayRings(today, g).complete && g.celebrated !== today){ g.celebrated = today; party = true; }
   if (JSON.stringify(g) !== JSON.stringify(items.game || null)) store(g);
@@ -860,8 +925,13 @@ function weekCard(){
   const inRange = k => k >= wr.from && k <= wr.to;
   const todos = byKind("todo").filter(x => x.done && x.doneAt && inRange(key(toTz(x.doneAt)))).length;
   const appts = byKind("appt").reduce((n,a) => n + (a.history||[]).filter(x => inRange(x.done)).length, 0);
-  const newAch = ACH.filter(a => g.ach && g.ach[a.id] && inRange(g.ach[a.id]));
+  const newAch = achAll(g).filter(a => g.ach && g.ach[a.id] && inRange(g.ach[a.id]));
+  const rw = ritmoWeek(wr.from), rs = ritmoStats();
   const cells = [];
+  if (gameOn()) cells.push(h("button",{type:"button", class:"rbox", onclick:()=>{ ui.view="ritmo"; render(); $("#main").scrollTop=0; }},
+    h("span",{class:"num"}, fmtN(rw.s)),
+    h("span",{class:"tx"}, h("strong",null,"Ritmo da semana"), "Melhor semana até hoje: "+fmtN(rs.bestWeek)),
+    h("span",{class:"go"},"›")));
   if (gameOn()) cells.push(h("div",null, h("b",null, full+"/"+days), h("span",null,"dias completos")));
   cells.push(h("div",null, h("b",null, rTot ? Math.round(100*rDone/rTot)+"%" : "–"), h("span",null,"da rotina feita")));
   cells.push(h("div",null, h("b",null, h("span",{style:"color:var(--good)"},"+"+ups)," ",h("span",{style:"color:var(--bad)"},"−"+downs)), h("span",null,"hábitos")));
@@ -877,7 +947,10 @@ function weekCard(){
 }
 function viewConquistas(){
   const g = game(), cur = streakNow(g);
-  const got = ACH.filter(a => g.ach && g.ach[a.id]);
+  const all = achAll(g), got = all.filter(a => g.ach && g.ach[a.id]);
+  const medal = a => { const on = g.ach && g.ach[a.id];
+    return h("div",{class:"medal"+(on?"":" off")}, h("div",{class:"ic", html:MEDAL[a.ic]}), h("b",null,a.t), h("span",null,a.d), on ? h("span",{style:"color:var(--accent);font-weight:600"},"Em "+fmtKey(on)) : a.auto ? h("span",{style:"font-weight:600"},"Próxima meta") : null); };
+  const isR = a => a.fam && FAM[a.fam].r;
   return [
     h("button",{class:"back", onclick:()=>{ ui.view=null; render(); }},"‹ Hoje"),
     h("div",{class:"bigstats"},
@@ -885,12 +958,117 @@ function viewConquistas(){
       h("div",null, h("b",null, String(Math.max(g.best||0,cur))), h("span",null,"recorde")),
       h("div",null, h("b",null, String(g.bank||0)), h("span",null, (g.bank||0)===1?"folga guardada":"folgas guardadas"))),
     h("p",{class:"note"},"Um dia fica completo quando os três anéis fecham: toda a rotina do dia, a meta de "+habitGoal()+" acertos nos hábitos e as tarefas e compromissos que venciam até o dia. A cada 7 dias completos seguidos você ganha uma folga (guarda até 2): se falhar um dia, ela é usada sozinha e a sequência continua. Dias com toda a rotina pausada não contam."),
-    h("section",null, h("h2",null,"Conquistas", h("span",{style:"font-weight:500"}, got.length+" de "+ACH.length)),
-      h("div",{class:"medals"}, ACH.map(a => { const on = g.ach && g.ach[a.id];
-        return h("div",{class:"medal"+(on?"":" off")}, h("div",{class:"ic", html:MEDAL[a.ic]}), h("b",null,a.t), h("span",null,a.d), on ? h("span",{style:"color:var(--accent);font-weight:600"},"Em "+fmtKey(on)) : null); })))
+    h("p",{class:"note"},"Quando você conquista o último degrau de uma escada, o app cria sozinho a próxima meta, um pouco mais alta."),
+    h("section",null, h("h2",null,"Conquistas", h("span",{style:"font-weight:500"}, got.length+" de "+all.length)),
+      h("div",{class:"medals"}, all.filter(a => !isR(a)).map(medal))),
+    h("section",{id:"conq-ritmo"}, h("h2",null,"Ritmo", h("button",{class:"link", onclick:()=>{ ui.view="ritmo"; render(); $("#main").scrollTop=0; }},"Ver pontuação ›")),
+      h("div",{class:"medals"}, all.filter(isR).map(medal)))
   ];
 }
 
+/* ---------- pontuação Ritmo (semana de segunda a domingo, no fuso escolhido) ----------
+   Guardado em game.rw: { "segunda-feira da semana": {s,h,r,t,b,f,rp,net,n} } para semanas já encerradas. */
+const R_BONUS = [0,8,12,16,22,28,35,42];
+const weekStart = k => { const d = parse(k); return key(addDays(d, -((d.getDay()+6)%7))); };
+function ritmoWeek(from){
+  const today = todayKey(), to = key(addDays(parse(from),6));
+  let rDone = 0, rTot = 0, full = 0, net = 0;
+  for (let d = from; d <= to && d <= today; d = key(addDays(parse(d),1))){
+    const st = dayRings(d);
+    rDone += st.rDone; rTot += st.rTot;
+    if (st.rTot > 0 && st.rDone >= st.rTot) full++;
+    for (const hb of byKind("habit")){ const e = habitDay(hb, d); net += e.u - e.d; }
+  }
+  const inR = k => k && k >= from && k <= to;
+  const n = byKind("todo").filter(x => x.done && x.doneAt && inR(key(toTz(x.doneAt)))).length
+          + byKind("appt").reduce((c,a) => c + (a.history||[]).filter(x => inR(x.done)).length, 0);
+  const rp = rTot ? Math.round(100*rDone/rTot) : 0;
+  const hp = Math.min(100, Math.max(0, 2*net)), b = R_BONUS[Math.min(7, full)];
+  return { from, to, s: hp + rp + 3*n + b, h: hp, r: rp, t: 3*n, b, f: full, rp, net, n };
+}
+function firstWeek(){
+  const first = Object.values(items).filter(i => i.kind !== "settings").reduce((m,i) => Math.min(m, i.created || Date.now()), Date.now());
+  let k = weekStart(key(toTz(first))); const lim = weekStart(key(addDays(nowTz(), -3*366))); return k < lim ? lim : k;
+}
+/* Semanas encerradas há 2 dias ou mais ficam guardadas (calculadas uma vez, também as antigas). */
+let bulk = false;
+function ritmoFreeze(g){
+  if (bulk) return;
+  g.rw = g.rw || {};
+  const lim = key(addDays(nowTz(), -2));
+  for (let w = firstWeek(), i = 0; i < 170; i++, w = key(addDays(parse(w),7))){
+    const end = key(addDays(parse(w),6)); if (end > lim) break;
+    if (!g.rw[w]){ const r = ritmoWeek(w); g.rw[w] = {s:r.s, h:r.h, r:r.r, t:r.t, b:r.b, f:r.f, net:r.net, n:r.n}; rCache = null; }
+  }
+}
+let rCache = null;
+function ritmoStats(){
+  if (rCache) return rCache;
+  const g = game(), saved = g.rw || {}, curW = weekStart(todayKey()), weeks = [];
+  for (let w = firstWeek(), i = 0; i < 170 && w <= curW; i++, w = key(addDays(parse(w),7))){
+    const sv = saved[w];
+    weeks.push(sv && w !== curW ? Object.assign({from:w, to:key(addDays(parse(w),6)), rp:sv.r}, sv) : ritmoWeek(w));
+  }
+  const months = {};
+  for (const w of weeks){ const m = w.to.slice(0,7); months[m] = (months[m]||0) + w.s; }
+  const cur = weeks[weeks.length-1] || ritmoWeek(curW), last = weeks.length > 1 ? weeks[weeks.length-2] : null;
+  const curM = todayKey().slice(0,7);
+  rCache = { weeks, cur, last, months,
+    bestWeek: weeks.reduce((m,w) => Math.max(m, w.s), 0),
+    bestWeekFrom: (weeks.reduce((b,w) => !b || w.s > b.s ? w : b, null) || {}).from,
+    month: months[curM] || 0, monthKey: curM,
+    bestMonth: Object.values(months).reduce((m,v) => Math.max(m, v), 0),
+    bestMonthKey: Object.keys(months).reduce((b,k) => !b || months[k] > months[b] ? k : b, null),
+    total: weeks.reduce((n,w) => n + w.s, 0) };
+  return rCache;
+}
+const MESL = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const monthName = m => m ? MESL[Number(m.slice(5,7))-1]+(m.slice(0,4)!==String(nowTz().getFullYear())?" de "+m.slice(0,4):"") : "";
+const weekName = from => { const f = parse(from), t = addDays(f,6); return f.getDate()+" "+MES[f.getMonth()]+" a "+t.getDate()+" "+MES[t.getMonth()]; };
+function ritmoBtn(){
+  const rs = ritmoStats();
+  return h("button",{type:"button", class:"rbox", onclick:()=>{ ui.view="ritmo"; render(); $("#main").scrollTop=0; }},
+    h("span",{class:"num"}, fmtN(rs.cur.s)),
+    h("span",{class:"tx"}, h("strong",null,"Ritmo desta semana"), "Melhor semana "+fmtN(rs.bestWeek)+" · total "+fmtN(rs.total)),
+    h("span",{class:"go"},"›"));
+}
+function ritmoFormula(){
+  return h("details",{class:"formula"}, h("summary",null,"Como o Ritmo é calculado"),
+    h("ul",null,
+      h("li",null,"Hábitos: 2 por ponto líquido da semana (acertos menos deslizes), de 0 a 100."),
+      h("li",null,"Rotina: 1 por cada % da rotina feita na semana (até 100)."),
+      h("li",null,"Tarefas e compromissos: 3 por cada um concluído."),
+      h("li",null,"Bônus por dias com 100% da rotina (não precisam ser seguidos): 1 dia 8, 2 dias 12, 3 dias 16, 4 dias 22, 5 dias 28, 6 dias 35, 7 dias 42."),
+      h("li",null,"A semana vai de segunda a domingo e fecha às 23h59 de domingo no fuso escolhido. Cada semana conta para o mês em que termina.")));
+}
+function viewRitmo(){
+  const rs = ritmoStats(), c = rs.cur;
+  const row = (label, val, extra) => h("div",null, h("span",null,label), h("b",null, val, extra ? h("span",{style:"font-weight:500"}," "+extra) : null));
+  const recent = rs.weeks.slice(-8), mx = Math.max(1, ...recent.map(w => w.s));
+  return [
+    h("button",{class:"back", onclick:()=>{ ui.view=null; render(); }},"‹ Hoje"),
+    h("div",{class:"bigstats r5"},
+      h("div",null, h("b",{style:"color:var(--p3);font-size:40px"}, fmtN(c.s)), h("span",null,"Ritmo desta semana ("+weekName(c.from)+")")),
+      h("div",null, h("b",null, rs.last ? fmtN(rs.last.s) : "–"), h("span",null,"última semana")),
+      h("div",null, h("b",null, fmtN(rs.bestWeek)), h("span",null,"melhor semana"+(rs.bestWeekFrom ? " ("+weekName(rs.bestWeekFrom)+")" : ""))),
+      h("div",null, h("b",null, fmtN(rs.month)), h("span",null,"acumulado em "+monthName(rs.monthKey))),
+      h("div",null, h("b",null, fmtN(rs.bestMonth)), h("span",null,"melhor mês"+(rs.bestMonthKey ? " ("+monthName(rs.bestMonthKey)+")" : ""))),
+      h("div",{style:"grid-column:1 / -1"}, h("b",null, fmtN(rs.total)), h("span",null,"Ritmo acumulado total"))),
+    h("section",null, h("h2",null,"Esta semana até agora"),
+      h("div",{class:"rparts"},
+        row("Hábitos (saldo "+(c.net>0?"+":"")+c.net+")", "+"+c.h),
+        row("Rotina ("+c.rp+"% feita)", "+"+c.r),
+        row("Tarefas e compromissos ("+c.n+")", "+"+c.t),
+        row("Bônus ("+c.f+(c.f===1?" dia":" dias")+" com 100% da rotina)", "+"+c.b),
+        h("div",{class:"tot"}, h("span",null,"Total"), h("b",null, fmtN(c.s))))),
+    recent.length > 1 ? h("section",null, h("h2",null,"Últimas semanas"),
+      h("div",{class:"rhist"}, recent.map((w,i) => h("div",{title:weekName(w.from)+": "+w.s},
+        h("i",{class:i===recent.length-1?"cur":"", style:"height:"+Math.max(3, 56*w.s/mx)+"px"}),
+        h("span",null, parse(w.from).getDate()+"/"+(parse(w.from).getMonth()+1)))))) : null,
+    h("button",{type:"button", class:"btn agbtn", onclick:()=>{ ui.view="conquistas"; render(); const el=document.getElementById("conq-ritmo"); if (el) el.scrollIntoView(); }}, h("span",null,"Conquistas de Ritmo"), h("small",null,"›")),
+    h("p",{class:"note"},"A fórmula do Ritmo fica em Ajustes, na parte de Gamificação.")
+  ];
+}
 
 /* ---------- código de acesso (só neste aparelho) ---------- */
 const LOCK_KEY = "ritmo-lock", RESET_MS = 5*3600000;
@@ -1206,7 +1384,7 @@ function openSettings(){
             h("strong",null,"Importar "+pendingImport.filter(i=>i.kind!=="settings").length+" itens do backup?"),
             h("span",{class:"note"},"Isso substitui tudo o que está no app agora"+(n?" ("+n+" itens)":"")+". Não dá para desfazer."),
             h("div",{class:"actions"},
-              h("button",{type:"button",class:"btn danger armed", onclick:()=>{ const keep=new Set(pendingImport.map(i=>i.id)); for (const id of Object.keys(items)) if (!keep.has(id)) del(id); for (const i of pendingImport) put(i); pendingImport=null; scrim.remove(); render(); toast("Backup importado"); }},"Substituir pelos dados do backup"),
+              h("button",{type:"button",class:"btn danger armed", onclick:()=>{ const keep=new Set(pendingImport.map(i=>i.id)); for (const id of Object.keys(items)) if (!keep.has(id)) del(id); bulk=true; for (const i of pendingImport) put(i); bulk=false; pendingImport=null; scrim.remove(); render(); toast("Backup importado"); }},"Substituir pelos dados do backup"),
               h("button",{type:"button",class:"btn", onclick:()=>{ pendingImport=null; draw(); }},"Cancelar"))) : null)),
       lockSection(draw),
       h("section",null, h("h2",null,"Gamificação"),
@@ -1218,7 +1396,12 @@ function openSettings(){
             h("div",{class:"stepper"},
               h("button",{type:"button","aria-label":"Diminuir meta", onclick:()=>{ setCfg({habitGoal:Math.max(5, habitGoal()-5)}); draw(); }},"−"),
               h("b",null, habitGoal()+" acertos por dia"),
-              h("button",{type:"button","aria-label":"Aumentar meta", onclick:()=>{ setCfg({habitGoal:Math.min(200, habitGoal()+5)}); draw(); }},"+"))) : null)),
+              h("button",{type:"button","aria-label":"Aumentar meta", onclick:()=>{ setCfg({habitGoal:Math.min(200, habitGoal()+5)}); draw(); }},"+"))) : null,
+          gameOn() ? h("button",{type:"button", class:"rbox", onclick:()=>{ scrim.remove(); ui.tab="hoje"; ui.view="ritmo"; ui.project=null; render(); $("#main").scrollTop=0; }},
+            h("span",{class:"num"}, fmtN(ritmoStats().cur.s)),
+            h("span",{class:"tx"}, h("strong",null,"Pontuação Ritmo"), "Semana, mês, recordes e total"),
+            h("span",{class:"go"},"›")) : null,
+          gameOn() ? ritmoFormula() : null)),
       h("section",null, h("h2",null,"Fuso horário"),
         h("p",{class:"note",style:"margin:0 0 10px"},"A rotina zera à meia-noite deste fuso, e é por ele que o app sabe o que é “hoje”."),
         h("div",{class:"tzlist"}, ZONES.map(([z,label])=>h("button",{type:"button", class:z===cur?"on":"", onclick:()=>{
@@ -1270,7 +1453,7 @@ function loadExamples(){
     {id:uid(), kind:"appt", title:"Contratar faxineira", notes:ex, due:key(addDays(nowTz(),2)), rep:{type:"dias", n:20}, history:[], created:now-18*day},
     {id:uid(), kind:"todo", title:"Marcar dentista", notes:ex, due:key(addDays(nowTz(),-1)), project:"", checklist:[], done:false, created:now-3*day},
   ];
-  for (const it of list){ it.example = true; put(it); }
+  bulk = true; for (const it of list){ it.example = true; put(it); } bulk = false; render();
   toast("Exemplos carregados. Para apagar, use o aviso no topo.");
 }
 
