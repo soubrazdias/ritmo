@@ -789,6 +789,8 @@ const projsDone = () => byKind("project").filter(p=>{ const st=projStats(p); ret
 const fmtN = n => Number(n).toLocaleString("pt-BR");
 /* Famílias de conquistas: depois do último degrau fixo, o app cria sozinho o próximo (≈ +25%). */
 const FAM = {
+  dia:{ic:"star", m:g=>(g.fullN||0) + (dayRings(todayKey(), g).complete ? 1 : 0), t:n=>n+" dias completos", d:n=>n+" dias completos no total (não precisam ser seguidos)."},
+  folga:{ic:"shield", m:g=>g.folgasN!=null ? g.folgasN : (g.bank||0)+(g.frozen||[]).length, t:n=>n+" folgas ganhas", d:n=>"Ganhou "+n+" folgas (uma a cada 7 dias completos seguidos)."},
   seq:{ic:"flame", m:(g,c)=>best(g,c), t:n=>n+" dias seguidos", d:n=>n+" dias completos seguidos."},
   hab:{ic:"plus", m:()=>totalUps(), t:n=>fmtN(n)+" acertos", d:n=>fmtN(n)+" toques no + somando todos os hábitos."},
   rotc:{ic:"cal", m:()=>byKind("daily").reduce((x,d)=>Math.max(x, Object.keys(d.log||{}).length), 0), t:n=>"Constância "+n, d:n=>"Uma mesma rotina feita "+n+" vezes."},
@@ -803,7 +805,10 @@ const FAM = {
 const famTest = (f,n) => (g,c) => FAM[f].m(g,c) >= n;
 const RA = (f,n) => ({id:f+n, fam:f, n, ic:"wave", t:FAM[f].t(n), d:FAM[f].d(n), test:famTest(f,n)});
 const ACH = [
-  {id:"dia1", ic:"star", t:"Primeiro dia completo", d:"Fechou os três anéis num dia.", test:(g,c)=>best(g,c)>=1},
+  {id:"dia1", fam:"dia", n:1, ic:"star", t:"Primeiro dia completo", d:"Fechou os três anéis num dia.", test:(g,c)=>best(g,c)>=1 || famTest("dia",1)(g,c)},
+  {id:"dias10", fam:"dia", n:10, ic:"star", t:"10 dias completos", d:"10 dias completos no total (não precisam ser seguidos).", test:famTest("dia",10)},
+  {id:"dias30", fam:"dia", n:30, ic:"star", t:"30 dias completos", d:"30 dias completos no total (não precisam ser seguidos).", test:famTest("dia",30)},
+  {id:"dias100", fam:"dia", n:100, ic:"star", t:"100 dias completos", d:"100 dias completos no total (não precisam ser seguidos).", test:famTest("dia",100)},
   {id:"seq3", fam:"seq", n:3, ic:"flame", t:"Pegando ritmo", d:"3 dias completos seguidos.", test:famTest("seq",3)},
   {id:"seq7", fam:"seq", n:7, ic:"flame", t:"Semana perfeita", d:"7 dias completos seguidos.", test:famTest("seq",7)},
   {id:"seq30", fam:"seq", n:30, ic:"flame", t:"Mês inteiro", d:"30 dias completos seguidos.", test:famTest("seq",30)},
@@ -816,7 +821,7 @@ const ACH = [
   {id:"tar50", fam:"tar", n:50, ic:"check", t:"Lista em dia", d:"50 tarefas concluídas.", test:famTest("tar",50)},
   {id:"comp10", fam:"comp", n:10, ic:"cal", t:"Compromisso cumprido", d:"10 compromissos feitos até a data.", test:famTest("comp",10)},
   {id:"proj1", fam:"proj", n:1, ic:"folder", t:"Projeto entregue", d:"Concluiu todas as tarefas de um projeto.", test:famTest("proj",1)},
-  {id:"folga", ic:"shield", t:"Rede de segurança", d:"Ganhou a primeira folga (7 dias completos seguidos).", test:g=>(g.bank||0)>0 || (g.frozen||[]).length>0},
+  {id:"folga", fam:"folga", n:1, ic:"shield", t:"Rede de segurança", d:"Ganhou a primeira folga (7 dias completos seguidos).", test:g=>(g.bank||0)>0 || (g.frozen||[]).length>0 || (g.folgasN||0)>0},
   RA("rsem",50), RA("rsem",100), RA("rsem",150), RA("rsem",200), RA("rsem",250),
   RA("rmes",200), RA("rmes",400), RA("rmes",700), RA("rmes",1000),
   RA("rtot",500), RA("rtot",1000), RA("rtot",2500), RA("rtot",5000), RA("rtot",10000),
@@ -854,11 +859,18 @@ function settleGame(){
     let start = key(toTz(first)); const lim = key(addDays(parse(today), -60)); if (start < lim) start = lim;
     g.last = key(addDays(parse(start), -1));
   }
+  if (g.fullN == null){ /* contagem inicial (retroativa) de dias completos */
+    const first = Object.values(items).filter(i => i.kind !== "settings").reduce((m,i) => Math.min(m, i.created || Date.now()), Date.now());
+    let n = 0, k = key(toTz(first)); const lim = key(addDays(parse(g.last), -400)); if (k < lim) k = lim;
+    for (; k <= g.last; k = key(addDays(parse(k), 1))){ const st = dayRings(k, g); if (st.complete && !st.paused) n++; }
+    g.fullN = n;
+  }
+  if (g.folgasN == null) g.folgasN = (g.bank||0) + (g.frozen||[]).length;
   let d = key(addDays(parse(g.last), 1)), guard = 0;
   while (d <= y && guard++ < 400){
     const st = dayRings(d, g);
     if (st.paused) {}
-    else if (st.complete){ g.run = (g.run||0) + 1; if (g.run % 7 === 0) g.bank = Math.min(2, (g.bank||0) + 1); }
+    else if (st.complete){ g.run = (g.run||0) + 1; g.fullN = (g.fullN||0) + 1; if (g.run % 7 === 0 && (g.bank||0) < 2){ g.bank = (g.bank||0) + 1; g.folgasN = (g.folgasN||0) + 1; } }
     else if ((g.bank||0) > 0){ g.bank--; g.frozen.push(d); }
     else g.run = 0;
     g.last = d; d = key(addDays(parse(d), 1));
@@ -909,7 +921,6 @@ function rings3(v){
 }
 function weekRange(){
   const t = nowTz(), dow = t.getDay();
-  if (dow === 0) return {from:key(addDays(t,-6)), to:key(t)};
   if (dow === 1) return {from:key(addDays(t,-7)), to:key(addDays(t,-1))};
   return null;
 }
