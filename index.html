@@ -1306,7 +1306,7 @@ function openEditor(item, kind){
     if (d.kind==="todo") Object.assign(clean,{due:d.due||"", project:d.project||"", checklist:d.checklist, done:!!d.done, doneAt:d.doneAt||null});
     if (d.kind==="project") Object.assign(clean,{color:d.color});
     if (d.kind==="appt"){ const rep = {type:d.rep.type, n:Math.max(1,parseInt(d.rep.n,10)||1)}; if (rep.type!=="dias") rep.day = d.rep.day || parse(d.due).getDate(); Object.assign(clean,{due:d.due, rep, history:d.history||[]}); }
-    if (d.example) clean.example = true;
+    if (d.example || (isNew && exampleItems().length)) clean.example = true; /* criado durante o teste com exemplos: sai junto */
     put(clean); close();
     if (isNew){ if (d.kind==="appt"){ ui.todoFilter="compromissos"; saveUI(); }
       const tabFor = {habit:"habitos", daily:"rotina", todo:null, appt:"tarefas", project:"projetos"}[d.kind]; if (tabFor && ui.tab!=="hoje" && ui.tab!==tabFor){ ui.tab=tabFor; ui.project=null; saveUI(); render(); } toast(KIND_LABEL[d.kind]+(d.kind==="todo"||d.kind==="daily"?" criada":" criado")); }
@@ -1438,12 +1438,13 @@ function exampleBanner(){
   const btn = h("button",{class:"btn danger", onclick:()=>{
     if (!armed){ armed = true; btn.textContent = "Tocar de novo para apagar"; btn.classList.add("armed"); return; }
     for (const i of exampleItems()) del(i.id);
-    if (!Object.values(items).some(i => i.kind !== "settings") && items.game) del("game");
+    if (items.game) del("game"); /* pontuação, conquistas e sequência do teste também saem; o que sobrar é recalculado */
+    rCache = null;
     ui.tab = "hoje"; ui.project = null; saveUI(); render(); $("#main").scrollTop = 0; toast("Exemplos apagados");
   }}, "Apagar exemplos");
   return h("div",{class:"empty",style:"color:var(--ink)"},
     h("strong",null,"Você está vendo exemplos"),
-    h("span",{class:"note"},"São "+n+" itens de demonstração. Apague quando quiser começar com os seus. O que você mesmo criou continua."),
+    h("span",{class:"note"},"São "+n+" itens de demonstração. O que você criar enquanto eles estiverem aqui também conta como teste. Ao apagar, sai tudo, inclusive o Ritmo, as conquistas e a sequência do teste."),
     h("div",{class:"actions"}, btn));
 }
 function loadExamples(){
