@@ -306,6 +306,7 @@ function toast(msg, action, fn){
 
 /* ---------- estado ---------- */
 let items = {};           // id -> item
+let bulk = false;         // true durante cargas em lote (exemplos, importação)
 let ui = { tab:"hoje", project:null, view:null, todoFilter:"abertas" };
 try { const s = JSON.parse(localStorage.getItem("ritmo-ui")||"null"); if (s && s.tab) ui = Object.assign(ui, s, {project:null}); } catch(e){}
 function saveUI(){ try { localStorage.setItem("ritmo-ui", JSON.stringify({tab:ui.tab,todoFilter:ui.todoFilter})); } catch(e){} }
@@ -733,6 +734,8 @@ function render(){
   const v = $("#view");
   if (mode === "loading"){ v.replaceChildren(h("div",{class:"empty"}, h("strong",null,"Carregando seus hábitos…"))); return; }
   rCache = null;
+  /* sem nenhum item: a pontuação antiga (Ritmo, conquistas, sequência) também sai, para recomeçar do zero */
+  if (!bulk && items.game && !Object.values(items).some(i=>i.kind!=="settings")){ delete items.game; queue("game", DEL); }
   settleGame();
   let kids;
   if (!Object.values(items).some(i=>i.kind!=="settings")) kids = welcome();
@@ -1002,7 +1005,6 @@ function firstWeek(){
   let k = weekStart(key(toTz(first))); const lim = weekStart(key(addDays(nowTz(), -3*366))); return k < lim ? lim : k;
 }
 /* Semanas encerradas há 2 dias ou mais ficam guardadas (calculadas uma vez, também as antigas). */
-let bulk = false;
 function ritmoFreeze(g){
   if (bulk) return;
   if (g.rwv !== 2){ g.rw = {}; g.rwv = 2; rCache = null; } /* v2: bônus conta dias completos (três anéis) */
@@ -1396,7 +1398,7 @@ function openSettings(){
             h("strong",null,"Importar "+pendingImport.filter(i=>i.kind!=="settings").length+" itens do backup?"),
             h("span",{class:"note"},"Isso substitui tudo o que está no app agora"+(n?" ("+n+" itens)":"")+". Não dá para desfazer."),
             h("div",{class:"actions"},
-              h("button",{type:"button",class:"btn danger armed", onclick:()=>{ const keep=new Set(pendingImport.map(i=>i.id)); for (const id of Object.keys(items)) if (!keep.has(id)) del(id); bulk=true; for (const i of pendingImport) put(i); bulk=false; pendingImport=null; scrim.remove(); render(); toast("Backup importado"); }},"Substituir pelos dados do backup"),
+              h("button",{type:"button",class:"btn danger armed", onclick:()=>{ const keep=new Set(pendingImport.map(i=>i.id)); bulk=true; for (const id of Object.keys(items)) if (!keep.has(id)) del(id); for (const i of pendingImport) put(i); bulk=false; render(); pendingImport=null; scrim.remove(); render(); toast("Backup importado"); }},"Substituir pelos dados do backup"),
               h("button",{type:"button",class:"btn", onclick:()=>{ pendingImport=null; draw(); }},"Cancelar"))) : null)),
       lockSection(draw),
       h("section",null, h("h2",null,"Gamificação"),
