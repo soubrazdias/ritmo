@@ -987,7 +987,7 @@ function ritmoWeek(from){
   for (let d = from; d <= to && d <= today; d = key(addDays(parse(d),1))){
     const st = dayRings(d);
     rDone += st.rDone; rTot += st.rTot;
-    if (st.rTot > 0 && st.rDone >= st.rTot) full++;
+    if (st.complete && !st.paused) full++;
     for (const hb of byKind("habit")){ const e = habitDay(hb, d); net += e.u - e.d; }
   }
   const inR = k => k && k >= from && k <= to;
@@ -1005,6 +1005,7 @@ function firstWeek(){
 let bulk = false;
 function ritmoFreeze(g){
   if (bulk) return;
+  if (g.rwv !== 2){ g.rw = {}; g.rwv = 2; rCache = null; } /* v2: bônus conta dias completos (três anéis) */
   g.rw = g.rw || {};
   const lim = key(addDays(nowTz(), -2));
   for (let w = firstWeek(), i = 0; i < 170; i++, w = key(addDays(parse(w),7))){
@@ -1015,7 +1016,7 @@ function ritmoFreeze(g){
 let rCache = null;
 function ritmoStats(){
   if (rCache) return rCache;
-  const g = game(), saved = g.rw || {}, curW = weekStart(todayKey()), weeks = [];
+  const g = game(), saved = g.rwv === 2 ? (g.rw || {}) : {}, curW = weekStart(todayKey()), weeks = [];
   for (let w = firstWeek(), i = 0; i < 170 && w <= curW; i++, w = key(addDays(parse(w),7))){
     const sv = saved[w];
     weeks.push(sv && w !== curW ? Object.assign({from:w, to:key(addDays(parse(w),6)), rp:sv.r}, sv) : ritmoWeek(w));
@@ -1049,7 +1050,7 @@ function ritmoFormula(){
       h("li",null,"Hábitos: 2 por ponto líquido da semana (acertos menos deslizes), de 0 a 100."),
       h("li",null,"Rotina: 1 por cada % da rotina feita na semana (até 100)."),
       h("li",null,"Tarefas e compromissos: 3 por cada um concluído."),
-      h("li",null,"Bônus por dias com 100% da rotina (não precisam ser seguidos): 1 dia 8, 2 dias 12, 3 dias 16, 4 dias 22, 5 dias 28, 6 dias 35, 7 dias 42."),
+      h("li",null,"Bônus por dias completos (os três anéis fechados; não precisam ser seguidos): 1 dia 8, 2 dias 12, 3 dias 16, 4 dias 22, 5 dias 28, 6 dias 35, 7 dias 42."),
       h("li",null,"A semana vai de segunda a domingo e fecha às 23h59 de domingo no fuso escolhido. Cada semana conta para o mês em que termina.")));
 }
 function viewRitmo(){
@@ -1070,7 +1071,7 @@ function viewRitmo(){
         row("Hábitos (saldo "+(c.net>0?"+":"")+c.net+")", "+"+c.h),
         row("Rotina ("+c.rp+"% feita)", "+"+c.r),
         row("Tarefas e compromissos ("+c.n+")", "+"+c.t),
-        row("Bônus ("+c.f+(c.f===1?" dia":" dias")+" com 100% da rotina)", "+"+c.b),
+        row("Bônus ("+c.f+(c.f===1?" dia completo":" dias completos")+")", "+"+c.b),
         h("div",{class:"tot"}, h("span",null,"Total"), h("b",null, fmtN(c.s))))),
     recent.length > 1 ? h("section",null, h("h2",null,"Últimas semanas"),
       h("div",{class:"rhist"}, recent.map((w,i) => h("div",{title:weekName(w.from)+": "+w.s},
