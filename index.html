@@ -71,6 +71,8 @@ section>h2{font:600 13px/1 var(--body);text-transform:uppercase;letter-spacing:.
 .item .t{font-weight:600;overflow-wrap:anywhere}
 .item .s{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
 .item.dim{opacity:.55}
+.flag{display:inline-block;width:15px;height:15px;margin-right:6px;vertical-align:-2px;color:var(--warn)}
+.flag svg{width:100%;height:100%;display:block;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .item.done .t{text-decoration:line-through;color:var(--muted)}
 .check{width:30px;height:30px;border-radius:9px;border:2px solid var(--line);flex:none;display:grid;place-items:center;transition:background .15s,border-color .15s}
 .check.on{background:var(--accent);border-color:var(--accent)}
@@ -160,6 +162,7 @@ details.formula ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:
 .bigstats b{display:block;font:700 28px/1.1 var(--display);font-variant-numeric:tabular-nums}
 .bigstats span{font-size:12px;color:var(--muted)}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;background:var(--surface);border-radius:12px;padding:12px 14px;text-align:left}
+.switch[aria-disabled="true"] .knob{opacity:.45}
 .switch .knob{width:50px;height:30px;border-radius:99px;background:var(--surface-2);position:relative;flex:none;transition:background .2s}
 .switch .knob::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
 .switch[aria-checked="true"] .knob{background:var(--accent)}
@@ -392,6 +395,23 @@ function resumeDaily(dl){
   put(Object.assign({}, dl, {pauses}));
 }
 function pauseText(dl){ const b = backOn(dl); return b ? "Pausada · volta "+shortKey(b) : "Pausada · sem data para voltar"; }
+/* ---------- prioridades ----------
+   Rotina: prios = [{from, to|null}], para o peso valer só nos dias em que ela era prioridade.
+   Tarefa e compromisso: prio = true (até PRIO_MAX abertos, somados). Cada vez que um compromisso
+   é cumprido como prioridade, o histórico guarda p:1. */
+const PRIO_W = 3, PRIO_MAX = 3;
+function prioOn(dl, k){ return (dl.prios||[]).some(p => k >= p.from && (!p.to || k <= p.to)); }
+function isPrio(i){ return i.kind === "daily" ? prioOn(i, todayKey()) : !!i.prio; }
+function setPrios(dl, on){
+  const k = todayKey(), y = key(addDays(parse(k),-1));
+  if (prioOn(dl, k) === on) return dl.prios||[];
+  const past = (dl.prios||[]).filter(p => p.from < k).map(p => (!p.to || p.to >= k) ? Object.assign({}, p, {to:y}) : p);
+  return on ? past.concat({from:k, to:null}) : past;
+}
+function openPrios(exceptId){ return byKind("todo").filter(t => t.prio && !t.done).concat(byKind("appt").filter(a => a.prio)).filter(i => i.id !== exceptId); }
+const byPrio = (a,b) => (isPrio(b)?1:0) - (isPrio(a)?1:0);
+const FLAG_SVG = '<svg viewBox="0 0 24 24"><path d="M5 21V4h13l-3 4.5 3 4.5H5"/></svg>';
+function titleEl(i){ return h("div",{class:"t"}, isPrio(i) ? h("span",{class:"flag", role:"img", "aria-label":"Prioridade", html:FLAG_SVG}) : null, i.title); }
 function streak(daily){
   let d = nowTz(); const log = daily.log || {};
   if (!log[key(d)]) d = addDays(d,-1);
@@ -450,7 +470,7 @@ function tapHabit(hb, dir){
 }
 function completeAppt(a){
   const k = todayKey(); const before = items[a.id];
-  const history = (a.history||[]).concat({done:k, due:a.due}).slice(-200);
+  const history = (a.history||[]).concat(Object.assign({done:k, due:a.due}, a.prio ? {p:1} : null)).slice(-200);
   const due = nextDue(a, k);
   put(Object.assign({}, a, {history, due}));
   toast("Feito! Próximo: "+shortKey(due), "Desfazer", ()=>{ put(before); toast("Desfeito"); });
@@ -460,7 +480,11 @@ function toggleDaily(dl, k){
   if (log[k]) delete log[k]; else log[k] = 1;
   put(Object.assign({}, dl, {log}));
 }
-function toggleTodo(td){ const done = !td.done; put(Object.assign({}, td, {done, doneAt: done ? Date.now() : null})); if (done) toast("Tarefa concluída"); }
+function toggleTodo(td){
+  const done = !td.done, full = !done && td.prio && openPrios(td.id).length >= PRIO_MAX;
+  put(Object.assign({}, td, {done, doneAt: done ? Date.now() : null}, full ? {prio:false} : null));
+  if (done) toast("Tarefa concluída"); else if (full) toast("Tarefa reaberta sem prioridade: você já tem "+PRIO_MAX+" abertas.");
+}
 function toggleSub(td, sid){ put(Object.assign({}, td, {checklist:(td.checklist||[]).map(c=>c.id===sid?Object.assign({},c,{done:!c.done}):c)})); }
 
 /* ---------- componentes ---------- */
@@ -489,13 +513,13 @@ function dailyRow(dl){
   const days = dl.days && dl.days.length<7 ? dl.days.map(x=>WDL[x]).join(", ") : "Todo dia";
   return h("div",{class:"item"+(due?"":" dim")+(done?" done":"")},
     checkBtn(done, (done?"Desmarcar ":"Marcar ")+dl.title, ()=>toggleDaily(dl)),
-    h("div",{class:"txt", onclick:()=>openEditor(dl)}, h("div",{class:"t"},dl.title),
+    h("div",{class:"txt", onclick:()=>openEditor(dl)}, titleEl(dl),
       h("div",{class:"s"}, h("span",null, due?days:"Não é hoje · "+days), st?h("span",{style:"color:var(--accent);font-weight:600"}, st+(st===1?" dia seguido":" dias seguidos")):null, dots)));
 }
 function pausedRow(dl){
   const days = dl.days && dl.days.length<7 ? dl.days.map(x=>WDL[x]).join(", ") : "Todo dia";
   return h("div",{class:"item dim"},
-    h("div",{class:"txt", onclick:()=>openEditor(dl)}, h("div",{class:"t"},dl.title), h("div",{class:"s"}, h("span",null,pauseText(dl)), h("span",null,days))),
+    h("div",{class:"txt", onclick:()=>openEditor(dl)}, titleEl(dl), h("div",{class:"s"}, h("span",null,pauseText(dl)), h("span",null,days))),
     h("button",{type:"button", class:"btn", style:"height:36px;padding:0 12px", onclick:()=>{ resumeDaily(dl); toast("“"+dl.title+"” voltou para a rotina"); }}, "Retomar"));
 }
 function todoRow(td){
@@ -503,7 +527,7 @@ function todoRow(td){
   const cl = td.checklist||[]; const nd = cl.filter(c=>c.done).length;
   const row = h("div",{class:"item"+(td.done?" done":"")},
     checkBtn(td.done, (td.done?"Reabrir ":"Concluir ")+td.title, ()=>toggleTodo(td)),
-    h("div",{class:"txt", onclick:()=>openEditor(td)}, h("div",{class:"t"},td.title),
+    h("div",{class:"txt", onclick:()=>openEditor(td)}, titleEl(td),
       h("div",{class:"s"}, td.done?null:dueLabel(td.due), cl.length?h("span",null,"✓ "+nd+"/"+cl.length):null,
         p && ui.tab!=="projetos" ? h("span",{class:"chip"}, h("span",{class:"sw",style:"background:"+projColor(p)}), p.title) : null)));
   if (!td.done && cl.length){
@@ -521,7 +545,7 @@ function apptRow(a){
   const last = (a.history||[]).slice(-1)[0];
   return h("div",{class:"item"},
     checkBtn(false, "Concluir "+a.title, ()=>completeAppt(a)),
-    h("div",{class:"txt", onclick:()=>openEditor(a)}, h("div",{class:"t"},a.title),
+    h("div",{class:"txt", onclick:()=>openEditor(a)}, titleEl(a),
       h("div",{class:"s"}, dueLabel(a.due, true), h("span",null,"↻ "+repText(a)), last ? h("span",null,"Última: "+fmtKey(last.done)) : null)));
 }
 function rowFor(i){ return i.kind==="appt" ? apptRow(i) : todoRow(i); }
@@ -545,13 +569,13 @@ function renderTabs(){
 }
 function viewHoje(){
   const now = nowTz(), k = todayKey();
-  const dailies = byKind("daily"), dueToday = dailies.filter(d=>dueOn(d,now));
+  const dailies = byKind("daily").sort(byPrio), dueToday = dailies.filter(d=>dueOn(d,now));
   const doneToday = dueToday.filter(d=>(d.log||{})[k]).length;
   const pct = dueToday.length ? Math.round(100*doneToday/dueToday.length) : 0;
   const habits = byKind("habit");
   let hu=0, hd=0; for (const hb of habits){ const e = habitDay(hb,k); hu+=e.u; hd+=e.d; }
   const dated = datedOpen(), soonKey = key(addDays(now,3));
-  const urgent = dated.filter(t=>t.due<=k).sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:0);
+  const urgent = dated.filter(t=>t.due<=k).sort((a,b)=>byPrio(a,b) || (a.due<b.due?-1:a.due>b.due?1:0));
   const soon = dated.filter(t=>t.due>k && t.due<=soonKey);
   const C = 2*Math.PI*36;
   const ring = h("div",{class:"ring",role:"img","aria-label":"Rotina de hoje "+pct+"% feita"});
@@ -619,7 +643,7 @@ function viewAgenda(){
   return [
     h("button",{class:"back", onclick:()=>{ ui.view=null; render(); }},"‹ Hoje"),
     groups.length ? null : h("div",{class:"empty"},"Nenhuma tarefa ou compromisso com data. Crie compromissos na aba Tarefas."),
-    ...groups.map(g=>h("section",{class:"daygroup"}, h("h2",null, h("span",{class:g.name==="Atrasados"?"late2":""}, g.name), h("span",{class:"cnt"}, String(g.rows.length))), list(g.rows.map(rowFor)))),
+    ...groups.map(g=>h("section",{class:"daygroup"}, h("h2",null, h("span",{class:g.name==="Atrasados"?"late2":""}, g.name), h("span",{class:"cnt"}, String(g.rows.length))), list(g.rows.sort(byPrio).map(rowFor)))),
     nodate.length ? h("section",{class:"daygroup"}, h("h2",null,"Sem data", h("span",{class:"cnt"},String(nodate.length))), list(nodate.map(todoRow))) : null
   ];
 }
@@ -629,7 +653,7 @@ function viewHabitos(){
     list(habits.map(x=>habitRow(x,false)), "Nenhum hábito ainda. Toque no + verde para criar o primeiro."))];
 }
 function viewRotina(){
-  const now = nowTz(), all = byKind("daily");
+  const now = nowTz(), all = byKind("daily").sort(byPrio);
   const active = all.filter(d=>!pausedNow(d)), paused = all.filter(pausedNow);
   const today = active.filter(d=>dueOn(d,now)), other = active.filter(d=>!dueOn(d,now));
   return [
@@ -669,11 +693,11 @@ function openPauseAll(){
   }
   draw(); scrim.append(sheet); document.body.append(scrim);
 }
-function sortTodos(a,b){ if (!!a.due !== !!b.due) return a.due ? -1 : 1; if (a.due !== b.due) return a.due < b.due ? -1 : 1; return (a.created||0)-(b.created||0); }
+function sortTodos(a,b){ const pr = byPrio(a,b); if (pr) return pr; if (!!a.due !== !!b.due) return a.due ? -1 : 1; if (a.due !== b.due) return a.due < b.due ? -1 : 1; return (a.created||0)-(b.created||0); }
 function viewTarefas(){
   const all = byKind("todo");
   const open = all.filter(t=>!t.done).sort(sortTodos), done = all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
-  const appts = byKind("appt").sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:0);
+  const appts = byKind("appt").sort((a,b)=>byPrio(a,b) || (a.due<b.due?-1:a.due>b.due?1:0));
   const f = ui.todoFilter;
   const segBtn = (id, label) => h("button",{class:f===id?"on":"", onclick:()=>{ui.todoFilter=id;saveUI();render();}}, label);
   const seg = h("div",{class:"seg",role:"tablist"}, segBtn("abertas","Abertas "+open.length), segBtn("compromissos","Compromissos "+appts.length), segBtn("feitas","Feitas"));
@@ -758,7 +782,9 @@ function dayRings(k, g){
   const d = parse(k);
   const mine = byKind("daily").filter(x => createdKey(x) <= k);
   const due = mine.filter(x => dueOn(x, d));
-  const rDone = due.filter(x => (x.log||{})[k]).length;
+  const isDone = x => !!(x.log||{})[k], rDone = due.filter(isDone).length;
+  /* com peso (prioridade vale 3): usado só na porcentagem da semana do Ritmo, nunca nos anéis */
+  const w = l => l.reduce((n,x) => n + (prioOn(x, k) ? PRIO_W : 1), 0), rwTot = w(due), rwDone = w(due.filter(isDone));
   let hu = 0; for (const hb of byKind("habit")) hu += habitDay(hb, k).u;
   const hasHabits = byKind("habit").some(x => createdKey(x) <= k && x.up !== false);
   let tDone = 0, tTot = 0, t;
@@ -770,7 +796,7 @@ function dayRings(k, g){
   } else { const rec = (g.days||{})[k]; t = rec && typeof rec.t === "number" ? rec.t : 1; }
   const r = due.length ? rDone / due.length : 1;
   const hh = hasHabits ? Math.min(1, hu / habitGoal()) : 1;
-  return { r, h: hh, t, rDone, rTot: due.length, hu, tDone, tTot,
+  return { r, h: hh, t, rDone, rTot: due.length, rwDone, rwTot, hu, tDone, tTot,
     paused: mine.length > 0 && mine.every(x => isPausedOn(x, k)),
     complete: r >= 1 && hh >= 1 && t >= 1 };
 }
@@ -947,7 +973,7 @@ function weekCard(){
     h("span",{class:"tx"}, h("strong",null,"Ritmo da semana"), "Melhor semana até hoje: "+fmtN(rs.bestWeek)),
     h("span",{class:"go"},"›")));
   if (gameOn()) cells.push(h("div",null, h("b",null, full+"/"+days), h("span",null,"dias completos")));
-  cells.push(h("div",null, h("b",null, rTot ? Math.round(100*rDone/rTot)+"%" : "–"), h("span",null,"da rotina feita")));
+  cells.push(h("div",null, h("b",null, rTot ? (gameOn() ? rw.rp : Math.round(100*rDone/rTot))+"%" : "–"), h("span",null, gameOn() && rw.pr ? "da rotina (prioridades valem 3)" : "da rotina feita")));
   cells.push(h("div",null, h("b",null, h("span",{style:"color:var(--good)"},"+"+ups)," ",h("span",{style:"color:var(--bad)"},"−"+downs)), h("span",null,"hábitos")));
   cells.push(h("div",null, h("b",null, String(todos)), h("span",null, todos===1?"tarefa concluída":"tarefas concluídas")));
   cells.push(h("div",null, h("b",null, String(appts)), h("span",null, appts===1?"compromisso cumprido":"compromissos cumpridos")));
@@ -981,24 +1007,25 @@ function viewConquistas(){
 }
 
 /* ---------- pontuação Ritmo (semana de segunda a domingo, no fuso escolhido) ----------
-   Guardado em game.rw: { "segunda-feira da semana": {s,h,r,t,b,f,rp,net,n} } para semanas já encerradas. */
+   Guardado em game.rw: { "segunda-feira da semana": {s,h,r,t,b,f,rp,net,n,np} } para semanas já encerradas. */
 const R_BONUS = [0,8,12,16,22,28,35,42];
 const weekStart = k => { const d = parse(k); return key(addDays(d, -((d.getDay()+6)%7))); };
 function ritmoWeek(from){
   const today = todayKey(), to = key(addDays(parse(from),6));
-  let rDone = 0, rTot = 0, full = 0, net = 0;
+  let rDone = 0, rTot = 0, full = 0, net = 0, pr = false;
   for (let d = from; d <= to && d <= today; d = key(addDays(parse(d),1))){
     const st = dayRings(d);
-    rDone += st.rDone; rTot += st.rTot;
+    rDone += st.rwDone; rTot += st.rwTot; if (st.rwTot !== st.rTot) pr = true;
     if (st.complete && !st.paused) full++;
     for (const hb of byKind("habit")){ const e = habitDay(hb, d); net += e.u - e.d; }
   }
   const inR = k => k && k >= from && k <= to;
-  const n = byKind("todo").filter(x => x.done && x.doneAt && inR(key(toTz(x.doneAt)))).length
-          + byKind("appt").reduce((c,a) => c + (a.history||[]).filter(x => inR(x.done)).length, 0);
+  const tds = byKind("todo").filter(x => x.done && x.doneAt && inR(key(toTz(x.doneAt))));
+  const aps = byKind("appt").flatMap(a => (a.history||[]).filter(x => inR(x.done)));
+  const n = tds.length + aps.length, np = tds.filter(x => x.prio).length + aps.filter(x => x.p).length;
   const rp = rTot ? Math.round(100*rDone/rTot) : 0;
   const hp = Math.min(100, Math.max(0, 2*net)), b = R_BONUS[Math.min(7, full)];
-  return { from, to, s: hp + rp + 3*n + b, h: hp, r: rp, t: 3*n, b, f: full, rp, net, n };
+  return { from, to, s: hp + rp + 3*(n+np) + b, h: hp, r: rp, t: 3*(n+np), b, f: full, rp, net, n, np, pr };
 }
 function firstWeek(){
   const first = Object.values(items).filter(i => i.kind !== "settings").reduce((m,i) => Math.min(m, i.created || Date.now()), Date.now());
@@ -1012,7 +1039,7 @@ function ritmoFreeze(g){
   const lim = key(addDays(nowTz(), -2));
   for (let w = firstWeek(), i = 0; i < 170; i++, w = key(addDays(parse(w),7))){
     const end = key(addDays(parse(w),6)); if (end > lim) break;
-    if (!g.rw[w]){ const r = ritmoWeek(w); g.rw[w] = {s:r.s, h:r.h, r:r.r, t:r.t, b:r.b, f:r.f, net:r.net, n:r.n}; rCache = null; }
+    if (!g.rw[w]){ const r = ritmoWeek(w); g.rw[w] = {s:r.s, h:r.h, r:r.r, t:r.t, b:r.b, f:r.f, net:r.net, n:r.n, np:r.np}; rCache = null; }
   }
 }
 let rCache = null;
@@ -1050,8 +1077,8 @@ function ritmoFormula(){
   return h("details",{class:"formula"}, h("summary",null,"Como o Ritmo é calculado"),
     h("ul",null,
       h("li",null,"Hábitos: 2 por ponto líquido da semana (acertos menos deslizes), de 0 a 100."),
-      h("li",null,"Rotina: 1 por cada % da rotina feita na semana (até 100)."),
-      h("li",null,"Tarefas e compromissos: 3 por cada um concluído."),
+      h("li",null,"Rotina: 1 por cada % da rotina feita na semana (até 100). Cada rotina marcada como prioridade conta como 3, a partir do dia em que você marcou."),
+      h("li",null,"Tarefas e compromissos: 3 por cada um concluído, ou 6 se for prioridade."),
       h("li",null,"Bônus por dias completos (os três anéis fechados; não precisam ser seguidos): 1 dia 8, 2 dias 12, 3 dias 16, 4 dias 22, 5 dias 28, 6 dias 35, 7 dias 42."),
       h("li",null,"A semana vai de segunda a domingo e fecha às 23h59 de domingo no fuso escolhido. Cada semana conta para o mês em que termina.")));
 }
@@ -1071,8 +1098,8 @@ function viewRitmo(){
     h("section",null, h("h2",null,"Esta semana até agora"),
       h("div",{class:"rparts"},
         row("Hábitos (saldo "+(c.net>0?"+":"")+c.net+")", "+"+c.h),
-        row("Rotina ("+c.rp+"% feita)", "+"+c.r),
-        row("Tarefas e compromissos ("+c.n+")", "+"+c.t),
+        row("Rotina ("+c.rp+"% feita"+(c.pr?", prioridades valem 3":"")+")", "+"+c.r),
+        row("Tarefas e compromissos ("+c.n+(c.np ? ", "+c.np+(c.np===1?" prioridade":" prioridades") : "")+")", "+"+c.t),
         row("Bônus ("+c.f+(c.f===1?" dia completo":" dias completos")+")", "+"+c.b),
         h("div",{class:"tot"}, h("span",null,"Total"), h("b",null, fmtN(c.s))))),
     recent.length > 1 ? h("section",null, h("h2",null,"Últimas semanas"),
@@ -1205,6 +1232,8 @@ function openEditor(item, kind){
   let d = item ? JSON.parse(JSON.stringify(item)) : { id:uid(), kind, title:"", notes:"", created:Date.now() };
   if (isNew) applyDefaults(d);
   let armed = false;
+  const wasPrio = !!item && isPrio(item); let prio = wasPrio;
+  const prioFull = () => d.kind!=="daily" && !wasPrio && openPrios(d.id).length >= PRIO_MAX;
   const scrim = h("div",{class:"scrim", onclick:e=>{ if (e.target===scrim) close(); }});
   const sheet = h("div",{class:"sheet", role:"dialog", "aria-modal":"true"});
   scrim.append(sheet); document.body.append(scrim);
@@ -1229,6 +1258,16 @@ function openEditor(item, kind){
     }
     const title = h("input",{type:"text", id:"f-title", value:d.title, placeholder: {habit:"Ex.: Beber água", daily:"Ex.: Caminhar 30 min", todo:"Ex.: Marcar dentista", appt:"Ex.: Pagar contas", project:"Ex.: Reforma da casa"}[d.kind], oninput:e=>d.title=e.target.value, enterkeyhint:"done"});
     f.push(h("div",{class:"field"}, h("label",{for:"f-title"},"Nome"), title));
+    if (d.kind==="daily" || d.kind==="appt" || (d.kind==="todo" && !d.done)){
+      const full = prioFull(); if (full) prio = false;
+      const others = openPrios(d.id).map(i=>"“"+i.title+"”").join(", ");
+      const txt = full ? "Você já tem "+PRIO_MAX+" prioridades abertas: "+others+". Desmarque uma delas para usar aqui."
+        : d.kind==="daily" ? "Aparece primeiro na lista"+(gameOn() ? " e conta como 3 na porcentagem da semana, a partir do dia em que você marcar." : ".")
+        : "Aparece primeiro na lista"+(gameOn() ? " e vale 6 de Ritmo em vez de 3" : "")+". Até "+PRIO_MAX+" abertas, somando tarefas e compromissos.";
+      f.push(h("button",{type:"button", class:"switch", id:"f-prio", role:"switch", "aria-checked":String(prio), "aria-disabled":full?"true":null, onclick:()=>{ if (full) return; prio = !prio; draw(); }},
+        h("span",null, h("strong",{style:"display:block"}, h("span",{class:"flag","aria-hidden":"true", html:FLAG_SVG}), "Prioridade"), h("span",{class:"note"}, txt)),
+        h("span",{class:"knob"})));
+    }
     if (d.kind==="habit"){
       f.push(h("div",{class:"field"}, h("span",{class:"lbl"},"Botões"), h("div",{class:"toggles"},
         h("button",{type:"button",class:d.up?"on":"", onclick:()=>{ d.up=!d.up; if(!d.up&&!d.down) d.down=true; draw(); }},"+ Acerto"),
@@ -1302,12 +1341,13 @@ function openEditor(item, kind){
     d.title = (d.title||"").trim();
     if (!d.title){ toast("Dê um nome antes de salvar."); $("#f-title")&&$("#f-title").focus(); return; }
     if (d.kind==="todo") d.checklist = d.checklist.filter(c=>c.title.trim());
+    if (prioFull()) prio = false;
     const clean = {id:d.id, kind:d.kind, title:d.title, notes:d.notes||"", created:d.created||Date.now()};
     if (d.kind==="habit") Object.assign(clean,{up:!!d.up, down:!!d.down, log:d.log||{}});
-    if (d.kind==="daily") Object.assign(clean,{days:d.days, log:d.log||{}, pauses:(items[d.id]&&items[d.id].pauses)||d.pauses||[]});
-    if (d.kind==="todo") Object.assign(clean,{due:d.due||"", project:d.project||"", checklist:d.checklist, done:!!d.done, doneAt:d.doneAt||null});
+    if (d.kind==="daily") Object.assign(clean,{days:d.days, log:d.log||{}, pauses:(items[d.id]&&items[d.id].pauses)||d.pauses||[], prios:setPrios(items[d.id]||d, prio)});
+    if (d.kind==="todo") Object.assign(clean,{due:d.due||"", project:d.project||"", checklist:d.checklist, done:!!d.done, doneAt:d.doneAt||null, prio});
     if (d.kind==="project") Object.assign(clean,{color:d.color});
-    if (d.kind==="appt"){ const rep = {type:d.rep.type, n:Math.max(1,parseInt(d.rep.n,10)||1)}; if (rep.type!=="dias") rep.day = d.rep.day || parse(d.due).getDate(); Object.assign(clean,{due:d.due, rep, history:d.history||[]}); }
+    if (d.kind==="appt"){ const rep = {type:d.rep.type, n:Math.max(1,parseInt(d.rep.n,10)||1)}; if (rep.type!=="dias") rep.day = d.rep.day || parse(d.due).getDate(); Object.assign(clean,{due:d.due, rep, history:d.history||[], prio}); }
     if (d.example || (isNew && exampleItems().length)) clean.example = true; /* criado durante o teste com exemplos: sai junto */
     put(clean); close();
     if (isNew){ if (d.kind==="appt"){ ui.todoFilter="compromissos"; saveUI(); }
